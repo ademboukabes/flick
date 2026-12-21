@@ -40,9 +40,14 @@ Drop a photo or a folder on the window, or run `flick <photo or folder>`.
 | `Space` | Keep, then go to the next photo |
 | `X` | Reject, then go to the next photo |
 | `Ctrl+Z` | Undo the last decision |
+| `Z` | Actual size / fit to the window |
+| `Shift` + arrows | Move around a zoomed photo |
 | `Enter` | Review the rejected photos |
 | `F` | Full screen |
 | `Esc` | Close the review or leave full screen |
+
+The mouse is optional: the wheel zooms from 10% to 800%, and dragging moves the photo.
+Changing photo resets the zoom.
 
 The review opens by itself once every photo has a decision. The same keys keep or
 reject photos there, and the arrows move between them.
@@ -71,7 +76,7 @@ cargo test
 ## Performance
 
 Flick decodes the next three photos and the previous one in the background, at
-screen size rather than full resolution. Measure it on your own machine:
+screen size rather than full resolution, which is only decoded to zoom in. Measure it on your own machine:
 
 ```sh
 cargo run --release --example generate_photos -- photos
@@ -105,7 +110,7 @@ Apple M4, a preloaded photo appears in 18 ms (95th percentile).
 
 - [x] **Prototype:** JPEG, PNG, WebP and HEIC, navigation, keep, reject and undo
 - [ ] **1.0:** ~~resuming a session~~, ~~a final review~~, sending rejected photos to the
-  Recycle Bin after confirmation, zoom, English and French
+  Recycle Bin after confirmation, ~~zoom~~, English and French
 - [ ] **1.1:** side-by-side comparison, near-duplicates, RAW + JPEG pairs, Live Photos
 
 Editing, cloud storage, albums and face recognition are out of scope.
