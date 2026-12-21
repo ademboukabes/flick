@@ -22,7 +22,7 @@ or `X` to reject it. The next one is already there.
 - **Native.** A single Rust executable, without a browser inside.
 
 > [!NOTE]
-> Flick is a **prototype for Windows**. Decisions are lost when it closes. See the [roadmap](#roadmap).
+> @@
 
 ## Formats
 
@@ -39,8 +39,16 @@ Drop a photo or a folder on the window, or run `flick <photo or folder>`.
 | `Space` | Keep, then go to the next photo |
 | `X` | Reject, then go to the next photo |
 | `Ctrl+Z` | Undo the last decision |
+| `Enter` | Review the rejected photos |
 | `F` | Full screen |
-| `Esc` | Leave full screen |
+| `Esc` | Close the review or leave full screen |
+
+The review opens by itself once every photo has a decision. The same keys keep or
+reject photos there, and the arrows move between them.
+
+Close Flick whenever you want: opening the folder again resumes where you left off.
+Decisions are saved in `%LOCALAPPDATA%\Flick`, never next to your photos. If a photo
+changed in the meantime, Flick forgets its decision and asks again.
 
 ## Building
 
@@ -87,13 +95,16 @@ Apple M4, a preloaded photo appears in 18 ms (95th percentile).
 | `decode` | Decodes a photo at display size, with one submodule per format |
 | `preload` | Decodes nearby photos on background threads |
 | `triage` | Tracks position, decisions and undo |
-| `app` | Window, keyboard and drawing |
+| `stamp` | Notices when a file changed since a decision |
+| `journal` | Saves decisions to disk as they are made |
+| `session` | Ties a folder, its decisions and its journal together |
+| `app` | Window, keyboard and drawing, with one submodule per screen |
 
 ## Roadmap
 
 - [x] **Prototype:** JPEG, PNG, WebP and HEIC, navigation, keep, reject and undo
-- [ ] **1.0:** zoom, a final review, sending rejected photos to the Recycle Bin after
-  confirmation, resuming a session, English and French
+- [ ] **1.0:** ~~resuming a session~~, ~~a final review~~, sending rejected photos to the
+  Recycle Bin after confirmation, zoom, English and French
 - [ ] **1.1:** side-by-side comparison, near-duplicates, RAW + JPEG pairs, Live Photos
 
 Editing, cloud storage, albums and face recognition are out of scope.
