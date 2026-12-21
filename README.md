@@ -22,7 +22,8 @@ or `X` to reject it. The next one is already there.
 - **Native.** A single Rust executable, without a browser inside.
 
 > [!NOTE]
-> @@
+> Flick is a **prototype for Windows**. It remembers what you reject, but does not send
+> it to the Recycle Bin yet. See the [roadmap](#roadmap).
 
 ## Formats
 
