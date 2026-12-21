@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
-use crate::decode::{DecodeError, DecodedPhoto, decode_jpeg};
+use crate::decode::{DecodeError, DecodedPhoto, decode_photo};
 
 /// Photos decoded ahead of the current one.
 const AHEAD: usize = 3;
@@ -117,7 +117,7 @@ impl Shared {
             }
             let photo = encoded
                 .map_err(DecodeError::from)
-                .and_then(|encoded| decode_jpeg(&encoded, job.bounds));
+                .and_then(|encoded| decode_photo(&encoded, job.bounds));
             self.finish(Loaded { job, photo });
             (self.notify)();
         }
