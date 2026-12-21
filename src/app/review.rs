@@ -9,6 +9,7 @@ use eframe::egui::{
 };
 
 use super::pictures::Pictures;
+use super::removal::{Progress, Removal};
 use super::widgets::{
     MARGIN, MUTED, TEXT, describe_counts, describe_size, draw_message, draw_state, draw_text,
     draw_title, split_bar,
@@ -33,6 +34,8 @@ pub(super) struct Review {
     columns: usize,
     scroll_to_selected: bool,
     thumbnails: Pictures,
+    /// Open on top of the review.
+    removal: Option<Removal>,
 }
 
 impl Review {
@@ -43,6 +46,7 @@ impl Review {
             columns: 1,
             scroll_to_selected: false,
             thumbnails: Pictures::new(ctx, Arc::clone(session.paths())),
+            removal: None,
         }
     }
 
@@ -56,6 +60,11 @@ impl Review {
         true
     }
 
+    /// Tells whether decisions are on hold, while photos are being sent away.
+    pub(super) fn is_removing(&self) -> bool {
+        self.removal.is_some()
+    }
+
     /// Returns whether the key was used.
     pub(super) fn handle_key(
         &mut self,
@@ -64,6 +73,14 @@ impl Review {
         command: bool,
         repeat: bool,
     ) -> bool {
+        if let Some(removal) = &mut self.removal {
+            return removal.handle_key(key, repeat);
+        }
+        // Mac keyboards only have the second one.
+        if matches!(key, Key::Delete | Key::Backspace) && !repeat {
+            self.removal = Removal::ask(session.rejected());
+            return true;
+        }
         let Some(&photo) = self.photos.get(self.selected) else {
             return false;
         };
@@ -92,7 +109,14 @@ impl Review {
         true
     }
 
-    pub(super) fn show(&mut self, ui: &mut Ui, session: &Session) {
+    pub(super) fn show(&mut self, ui: &mut Ui, session: &mut Session) -> Progress {
+        if let Some(removal) = &mut self.removal {
+            let progress = removal.show(ui, session);
+            if progress == Progress::Cancelled {
+                self.removal = None;
+            }
+            return progress;
+        }
         let (content, bar) = split_bar(ui.painter(), ui.max_rect());
         let (header, grid) = content.split_top_bottom_at_y(content.top() + HEADER_HEIGHT);
         draw_header(ui.painter(), header, session);
@@ -105,11 +129,9 @@ impl Review {
         }
 
         let left = bar.left_center() + vec2(MARGIN, 0.0);
-        let help = "Space keep   X reject   Ctrl+Z undo   Esc back to photos";
+        let help = "Space keep   X reject   Ctrl+Z undo   Del send to the Recycle Bin   Esc back to photos";
         draw_text(ui.painter(), left, Align2::LEFT_CENTER, help, MUTED);
-        let right = bar.right_center() - vec2(MARGIN, 0.0);
-        let safety = "No file has been moved or deleted";
-        draw_text(ui.painter(), right, Align2::RIGHT_CENTER, safety, MUTED);
+        Progress::None
     }
 
     fn show_grid(&mut self, ui: &mut Ui, session: &Session) {

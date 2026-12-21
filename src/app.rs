@@ -1,6 +1,7 @@
 //! Window and keyboard.
 
 mod pictures;
+mod removal;
 mod review;
 mod sorting;
 mod widgets;
@@ -85,7 +86,14 @@ impl FlickApp {
     }
 
     /// Opens a photo or a folder. A failure never discards a session in progress.
+    ///
+    /// Does nothing while photos are being sent away: their result must be seen.
     pub fn open(&mut self, path: &Path) {
+        if let Screen::Sorting(sorting) = &self.screen
+            && sorting.is_removing()
+        {
+            return;
+        }
         match Session::open(path, self.data_dir.as_deref()) {
             Ok(session) => {
                 let sorting = Sorting::new(&self.ctx, session, self.bounds);
@@ -168,7 +176,13 @@ impl eframe::App for FlickApp {
                     "Space keep   X reject   Arrows browse   Ctrl+Z undo   Z zoom   Enter review   F full screen",
                 ),
             ),
-            Screen::Sorting(sorting) => sorting.show(ui, self.bounds),
+            Screen::Sorting(sorting) => {
+                sorting.show(ui, self.bounds);
+                if sorting.is_over() {
+                    self.screen = Screen::Welcome { error: None };
+                    ui.request_repaint();
+                }
+            }
         }
     }
 }

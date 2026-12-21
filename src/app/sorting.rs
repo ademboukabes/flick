@@ -5,6 +5,7 @@ use std::sync::Arc;
 use eframe::egui::{Align2, Context, CursorIcon, Key, Modifiers, Painter, Rect, Ui, Vec2, vec2};
 
 use super::pictures::{Pictures, Texture};
+use super::removal::Progress;
 use super::review::Review;
 use super::widgets::{
     MARGIN, MUTED, TEXT, WARNING, describe_counts, draw_message, draw_state, draw_text, split_bar,
@@ -62,7 +63,7 @@ impl Sorting {
     /// Returns whether the key was used.
     pub(super) fn handle_key(&mut self, key: Key, modifiers: Modifiers, repeat: bool) -> bool {
         let command = modifiers.command;
-        if key == Key::Z && command {
+        if key == Key::Z && command && !self.is_removing() {
             if self.session.undo()
                 && let Some(review) = &mut self.review
                 && !review.select(self.session.triage().position())
@@ -74,7 +75,7 @@ impl Sorting {
         }
         if let Some(review) = &mut self.review {
             match key {
-                Key::Escape => self.review = None,
+                Key::Escape if !review.is_removing() => self.review = None,
                 _ => return review.handle_key(&mut self.session, key, command, repeat),
             }
             return true;
@@ -97,7 +98,11 @@ impl Sorting {
 
     pub(super) fn show(&mut self, ui: &mut Ui, bounds: [usize; 2]) {
         if let Some(review) = &mut self.review {
-            review.show(ui, &self.session);
+            match review.show(ui, &mut self.session) {
+                Progress::Settled => self.reload(),
+                Progress::Finished => self.review = None,
+                Progress::None | Progress::Cancelled => {}
+            }
             return;
         }
         let nearby = self.nearby();
@@ -108,6 +113,23 @@ impl Sorting {
         self.load_details(ui);
         self.draw_photo(ui.painter(), photo_area);
         self.draw_bar(ui.painter(), bar);
+    }
+
+    /// Tells whether rejected photos are being sent away, or about to be.
+    pub(super) fn is_removing(&self) -> bool {
+        self.review.as_ref().is_some_and(Review::is_removing)
+    }
+
+    /// Tells whether every photo was sent away and the user has seen the result.
+    pub(super) fn is_over(&self) -> bool {
+        self.session.paths().is_empty() && self.review.is_none()
+    }
+
+    /// Starts again from the files: some are gone, and others changed.
+    fn reload(&mut self) {
+        self.pictures = Pictures::new(&self.ctx, Arc::clone(self.session.paths()));
+        self.details = None;
+        self.zoom = None;
     }
 
     fn position(&self) -> usize {
