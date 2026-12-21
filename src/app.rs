@@ -14,6 +14,7 @@ use crate::photo_list::PhotoList;
 use crate::preload::{Job, Loaded, Preloader, window};
 use crate::triage::{Decision, Triage};
 
+const ICON: &[u8] = include_bytes!("../assets/icon.png");
 /// Decoding starts at this size, before the window size is known.
 const INITIAL_BOUNDS: [usize; 2] = [1920, 1080];
 const BAR_HEIGHT: f32 = 36.0;
@@ -47,8 +48,11 @@ pub fn run(path: Option<&Path>) -> eframe::Result {
 /// Returns the window settings used by Flick.
 #[must_use]
 pub fn native_options() -> eframe::NativeOptions {
+    // A test checks the icon, and a missing one must not prevent Flick from starting.
+    let icon = eframe::icon_data::from_png_bytes(ICON).unwrap_or_default();
     eframe::NativeOptions {
         viewport: ViewportBuilder::default()
+            .with_icon(icon)
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([640.0, 360.0])
             .with_drag_and_drop(true),
@@ -404,4 +408,15 @@ fn describe(error: &dyn std::error::Error) -> String {
         source = cause.source();
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn embedded_icon_is_valid() {
+        let icon = eframe::icon_data::from_png_bytes(ICON).unwrap();
+        assert_eq!([icon.width, icon.height], [256, 256]);
+    }
 }
