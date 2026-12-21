@@ -1,0 +1,33 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: If you lost a photo, please [report it privately](https://github.com/ademboukabes/flick/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: Say what you did, what you expected and what you got.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version of Flick
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Version of Windows
+      placeholder: Windows 11 25H2
+    validations:
+      required: true
+  - type: input
+    id: photos
+    attributes:
+      label: Photos
+      description: Their format, number and location, if it matters.
+      placeholder: 300 HEIC photos on a USB drive
