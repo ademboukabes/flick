@@ -37,6 +37,9 @@ pub enum Failure {
     /// The drive has no Recycle Bin, or the file does not fit in it.
     #[error("the Recycle Bin cannot take it")]
     NoRecycleBin,
+    /// The system stopped before moving it.
+    #[error("interrupted")]
+    Interrupted,
     /// Any other error, in the words of the system.
     #[error("{0}")]
     System(String),
@@ -107,8 +110,7 @@ impl Disposal {
                 Ok(result) => self.done.push(result),
                 Err(TryRecvError::Empty) => return None,
                 Err(TryRecvError::Disconnected) => {
-                    let interrupted = Failure::System("interrupted".to_owned());
-                    self.done.push(Err(interrupted));
+                    self.done.push(Err(Failure::Interrupted));
                 }
             }
         }
@@ -135,7 +137,7 @@ pub fn dispose(path: &Path, stamp: Option<Stamp>, destination: Destination) -> R
         Destination::Folder => set_aside(path)?,
     }
     if exists(path)? {
-        return Err(Failure::System("the system left it in place".to_owned()));
+        return Err(Failure::Interrupted);
     }
     Ok(())
 }

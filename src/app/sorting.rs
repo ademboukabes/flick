@@ -4,11 +4,13 @@ use std::sync::Arc;
 
 use eframe::egui::{Align2, Context, CursorIcon, Key, Modifiers, Painter, Rect, Ui, Vec2, vec2};
 
+use super::language::Language;
 use super::pictures::{Pictures, Texture};
 use super::removal::Progress;
 use super::review::Review;
 use super::widgets::{
-    MARGIN, MUTED, TEXT, WARNING, describe_counts, draw_message, draw_state, draw_text, split_bar,
+    Button, MARGIN, MUTED, SMALL, TEXT, WARNING, draw_centered_keys, draw_message, draw_state,
+    draw_text, show_buttons, split_bar,
 };
 use super::zoom::Zoom;
 use crate::preload::window;
@@ -19,9 +21,14 @@ use crate::triage::Decision;
 const WHEEL_SPEED: f32 = 0.004;
 /// Part of the screen crossed by one press of Shift and an arrow.
 const KEYBOARD_STEP: f32 = 0.15;
+/// Space for the review button.
+const REVIEW_WIDTH: f32 = 140.0;
 
 pub(super) struct Sorting {
     ctx: Context,
+    language: Language,
+    /// Error shown until the next key.
+    error: Option<String>,
     session: Session,
     pictures: Pictures,
     /// Full resolution of the current photo, started by the first zoom.
@@ -38,9 +45,16 @@ pub(super) struct Sorting {
 }
 
 impl Sorting {
-    pub(super) fn new(ctx: &Context, session: Session, bounds: [usize; 2]) -> Self {
+    pub(super) fn new(
+        ctx: &Context,
+        session: Session,
+        bounds: [usize; 2],
+        language: Language,
+    ) -> Self {
         let sorting = Self {
             ctx: ctx.clone(),
+            language,
+            error: None,
             pictures: Pictures::new(ctx, Arc::clone(session.paths())),
             session,
             details: None,
@@ -60,9 +74,15 @@ impl Sorting {
         self.pictures.get(self.position()).is_some()
     }
 
+    /// Shows an error that does not concern the current photo.
+    pub(super) fn report(&mut self, error: String) {
+        self.error = Some(error);
+    }
+
     /// Returns whether the key was used.
     pub(super) fn handle_key(&mut self, key: Key, modifiers: Modifiers, repeat: bool) -> bool {
         let command = modifiers.command;
+        self.error = None;
         if key == Key::Z && command && !self.is_removing() {
             if self.session.undo()
                 && let Some(review) = &mut self.review
@@ -112,7 +132,7 @@ impl Sorting {
         self.handle_pointer(ui, photo_area);
         self.load_details(ui);
         self.draw_photo(ui.painter(), photo_area);
-        self.draw_bar(ui.painter(), bar);
+        self.show_bar(ui, bar);
     }
 
     /// Tells whether rejected photos are being sent away, or about to be.
@@ -247,7 +267,7 @@ impl Sorting {
     }
 
     fn open_review(&mut self) {
-        self.review = Some(Review::new(&self.ctx, &self.session));
+        self.review = Some(Review::new(&self.ctx, &self.session, self.language));
     }
 
     fn draw_photo(&self, painter: &Painter, area: Rect) {
@@ -269,41 +289,60 @@ impl Sorting {
                     .draw(painter, area, zoom);
             }
             (Err(error), _) => {
-                draw_message(painter, area, "This photo cannot be shown", error);
+                let title = self.language.texts().cannot_be_shown;
+                draw_message(painter, area, title, &self.language.decode_error(error));
             }
         }
     }
 
-    fn draw_bar(&self, painter: &Painter, bar: Rect) {
-        let triage = self.session.triage();
+    fn show_bar(&mut self, ui: &Ui, bar: Rect) {
+        let (language, texts) = (self.language, self.language.texts());
+        let (painter, triage) = (ui.painter(), self.session.triage());
         let left = bar.left_center() + vec2(MARGIN, 0.0);
         let progress = format!("{} / {}", triage.position() + 1, self.session.paths().len());
         let progress = draw_text(painter, left, Align2::LEFT_CENTER, &progress, TEXT);
-        draw_state(
-            painter,
-            progress.right_center() + vec2(MARGIN, 0.0),
-            triage.decision(triage.position()),
-        );
+        let state = progress.right_center() + vec2(MARGIN, 0.0);
+        let decision = triage.decision(triage.position());
+        let state = draw_state(painter, state, decision, language);
 
-        let notice = match self.session.notice() {
-            Some(Notice::NotSaved) => "Decisions are not being saved".to_owned(),
-            Some(Notice::Changed(1)) => "1 photo changed: decide again".to_owned(),
-            Some(Notice::Changed(count)) => format!("{count} photos changed: decide again"),
-            None => String::new(),
-        };
-        draw_text(
-            painter,
-            bar.center(),
-            Align2::CENTER_CENTER,
-            &notice,
-            WARNING,
-        );
-
-        let right = bar.right_center() - vec2(MARGIN, 0.0);
-        let mut counts = describe_counts(triage.counts());
+        let mut counts = language.counts(triage.counts());
         if let Some(zoom) = self.zoom() {
             counts = format!("{:.0} %   ·   {counts}", zoom.scale * 100.0);
         }
-        draw_text(painter, right, Align2::RIGHT_CENTER, &counts, MUTED);
+        let right = bar.right_center() - vec2(MARGIN / 2.0, 0.0);
+        let before = right - vec2(REVIEW_WIDTH, 0.0);
+        let counts = draw_text(painter, before, Align2::RIGHT_CENTER, &counts, MUTED);
+        let middle = bar
+            .with_min_x(state.right() + MARGIN)
+            .with_max_x(counts.left() - MARGIN);
+
+        let notice = match (&self.error, self.session.notice()) {
+            (Some(error), _) => Some(error.clone()),
+            (None, Some(Notice::NotSaved)) => Some(texts.not_saved.to_owned()),
+            (None, Some(Notice::Changed(count))) => Some(language.changed(count)),
+            (None, None) => None,
+        };
+        if let Some(notice) = notice {
+            let center = middle.center();
+            draw_text(painter, center, Align2::CENTER_CENTER, &notice, WARNING);
+        } else {
+            let keys = [
+                (texts.key_space, texts.keep),
+                ("X", texts.reject),
+                ("Ctrl+Z", texts.undo),
+                ("Z", texts.zoom),
+            ];
+            draw_centered_keys(painter, middle, &keys);
+        }
+
+        let review = Button {
+            label: texts.review,
+            key: texts.key_enter,
+            is_main: false,
+        };
+        if show_buttons(ui, right, Align2::RIGHT_CENTER, SMALL, &[review]).is_some() {
+            self.open_review();
+            ui.request_repaint();
+        }
     }
 }

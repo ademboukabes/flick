@@ -1,5 +1,6 @@
 //! Window and keyboard.
 
+mod language;
 mod pictures;
 mod removal;
 mod review;
@@ -8,11 +9,21 @@ mod widgets;
 mod zoom;
 
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{self, Receiver, TryRecvError};
+use std::thread;
 
-use eframe::egui::{self, Context, Event, Key, Modifiers, Ui, ViewportBuilder, ViewportCommand};
+use eframe::egui::{
+    self, Align2, Color32, ColorImage, Context, Event, Key, Modifiers, Rect, TextureHandle,
+    TextureOptions, Ui, Vec2, ViewportBuilder, ViewportCommand, pos2, vec2,
+};
+use rfd::AsyncFileDialog;
 
+pub use self::language::Language;
 use self::sorting::Sorting;
-use self::widgets::{BACKGROUND, describe, draw_message};
+use self::widgets::{
+    BACKGROUND, Button, LARGE, MUTED, WARNING, draw_centered_keys, draw_message, draw_text,
+    show_buttons,
+};
 use crate::session::Session;
 
 const ICON: &[u8] = include_bytes!("../assets/icon.png");
@@ -28,7 +39,7 @@ pub fn run(path: Option<&Path>) -> eframe::Result {
     let ctx = Context::default();
     let data_dir = dirs::data_local_dir().map(|dir| dir.join("Flick"));
     // Creating the app first decodes the photo while the window opens.
-    let app = FlickApp::new(ctx.clone(), path, data_dir);
+    let app = FlickApp::new(ctx.clone(), path, data_dir, Language::of_system());
     eframe::run_native_ext(
         "Flick",
         native_options(),
@@ -55,10 +66,14 @@ pub fn native_options() -> eframe::NativeOptions {
 /// The whole application state.
 pub struct FlickApp {
     ctx: Context,
+    language: Language,
     data_dir: Option<PathBuf>,
     /// Decoding size, kept between folders so that nothing is decoded twice.
     bounds: [usize; 2],
     screen: Screen,
+    /// Answer of the folder dialog, while it is open.
+    dialog: Option<Receiver<PathBuf>>,
+    logo: Option<TextureHandle>,
 }
 
 enum Screen {
@@ -71,13 +86,21 @@ impl FlickApp {
     ///
     /// Decisions are saved in `data_dir`, or only kept in memory without one.
     #[must_use]
-    pub fn new(ctx: Context, path: Option<&Path>, data_dir: Option<PathBuf>) -> Self {
+    pub fn new(
+        ctx: Context,
+        path: Option<&Path>,
+        data_dir: Option<PathBuf>,
+        language: Language,
+    ) -> Self {
         ctx.set_theme(egui::Theme::Dark);
         let mut app = Self {
             ctx,
+            language,
             data_dir,
             bounds: INITIAL_BOUNDS,
             screen: Screen::Welcome { error: None },
+            dialog: None,
+            logo: None,
         };
         if let Some(path) = path {
             app.open(path);
@@ -89,19 +112,19 @@ impl FlickApp {
     ///
     /// Does nothing while photos are being sent away: their result must be seen.
     pub fn open(&mut self, path: &Path) {
-        if let Screen::Sorting(sorting) = &self.screen
-            && sorting.is_removing()
-        {
+        if self.is_removing() {
             return;
         }
         match Session::open(path, self.data_dir.as_deref()) {
             Ok(session) => {
-                let sorting = Sorting::new(&self.ctx, session, self.bounds);
+                let sorting = Sorting::new(&self.ctx, session, self.bounds, self.language);
                 self.screen = Screen::Sorting(Box::new(sorting));
             }
             Err(error) => {
-                if let Screen::Welcome { error: shown } = &mut self.screen {
-                    *shown = Some(describe(&error));
+                let error = self.language.open_error(&error);
+                match &mut self.screen {
+                    Screen::Welcome { error: shown } => *shown = Some(error),
+                    Screen::Sorting(sorting) => sorting.report(error),
                 }
             }
         }
@@ -127,7 +150,80 @@ impl FlickApp {
         ];
     }
 
-    fn handle_input(&mut self, ui: &Ui) {
+    /// Lets the user choose a folder, without stopping the interface meanwhile.
+    fn ask_folder(&mut self, frame: &eframe::Frame) {
+        if self.dialog.is_some() {
+            return;
+        }
+        let (sender, receiver) = mpsc::channel();
+        // The dialog must be created here, but can be waited for anywhere.
+        let answer = AsyncFileDialog::new().set_parent(frame).pick_folder();
+        let ctx = self.ctx.clone();
+        thread::spawn(move || {
+            if let Some(folder) = pollster::block_on(answer) {
+                // Fails only if Flick is closing.
+                let _ = sender.send(folder.path().to_owned());
+            }
+            drop(sender);
+            ctx.request_repaint();
+        });
+        self.dialog = Some(receiver);
+    }
+
+    fn poll_dialog(&mut self) {
+        let answer = self.dialog.as_ref().map(Receiver::try_recv);
+        match answer {
+            Some(Ok(folder)) => {
+                self.dialog = None;
+                self.open(&folder);
+            }
+            Some(Err(TryRecvError::Disconnected)) => self.dialog = None,
+            Some(Err(TryRecvError::Empty)) | None => {}
+        }
+    }
+
+    /// Returns whether the user wants to open a folder.
+    fn show_welcome(&mut self, ui: &Ui) -> bool {
+        let Screen::Welcome { error } = &self.screen else {
+            return false;
+        };
+        let texts = self.language.texts();
+        let (painter, center) = (ui.painter(), ui.max_rect().center());
+        let logo = self.logo.get_or_insert_with(|| load_logo(ui));
+        let area = Rect::from_center_size(center - vec2(0.0, 150.0), Vec2::splat(88.0));
+        let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+        painter.image(logo.id(), area, whole, Color32::WHITE);
+
+        let message = Rect::from_center_size(center - vec2(0.0, 55.0), Vec2::ZERO);
+        draw_message(painter, message, texts.welcome, texts.welcome_detail);
+        let open = Button {
+            label: texts.open_folder,
+            key: "O",
+            is_main: true,
+        };
+        let button = center + vec2(0.0, 25.0);
+        let clicked = show_buttons(ui, button, Align2::CENTER_CENTER, LARGE, &[open]);
+        let (below, color) = match error {
+            Some(error) => (error.as_str(), WARNING),
+            None => (texts.drop_hint, MUTED),
+        };
+        let position = center + vec2(0.0, 68.0);
+        draw_text(painter, position, Align2::CENTER_CENTER, below, color);
+        let keys = [
+            (texts.key_space, texts.keep),
+            ("X", texts.reject),
+            ("Ctrl+Z", texts.undo),
+            ("Z", texts.zoom),
+            ("F", texts.full_screen),
+        ];
+        let below = ui.max_rect().translate(vec2(0.0, 140.0));
+        draw_centered_keys(painter, below, &keys);
+        clicked.is_some()
+    }
+
+    /// Returns whether the user wants to open a folder.
+    fn handle_input(&mut self, ui: &Ui) -> bool {
+        let mut wants_folder = false;
         let (dropped, events) =
             ui.input(|input| (input.raw.dropped_files.clone(), input.events.clone()));
         if let Some(file) = dropped.first() {
@@ -142,40 +238,43 @@ impl FlickApp {
                 ..
             } = event
             {
-                self.handle_key(ui, key, modifiers, repeat);
+                wants_folder |= self.handle_key(ui, key, modifiers, repeat);
             }
         }
+        wants_folder
     }
 
-    fn handle_key(&mut self, ui: &Ui, key: Key, modifiers: Modifiers, repeat: bool) {
+    /// Returns whether the user wants to open a folder.
+    fn handle_key(&mut self, ui: &Ui, key: Key, modifiers: Modifiers, repeat: bool) -> bool {
         if let Screen::Sorting(sorting) = &mut self.screen
             && sorting.handle_key(key, modifiers, repeat)
         {
-            return;
+            return false;
         }
         match key {
+            Key::O if !repeat => return !self.is_removing(),
+            Key::Enter if !repeat => return matches!(self.screen, Screen::Welcome { .. }),
             Key::F if !repeat && !modifiers.command => toggle_fullscreen(ui),
             Key::Escape => ui.send_viewport_cmd(ViewportCommand::Fullscreen(false)),
             _ => {}
         }
+        false
+    }
+
+    fn is_removing(&self) -> bool {
+        matches!(&self.screen, Screen::Sorting(sorting) if sorting.is_removing())
     }
 }
 
 impl eframe::App for FlickApp {
-    fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
+    fn ui(&mut self, ui: &mut Ui, frame: &mut eframe::Frame) {
         self.grow_bounds(ui);
-        self.handle_input(ui);
+        self.poll_dialog();
+        let mut wants_folder = self.handle_input(ui);
         let area = ui.max_rect();
         ui.painter().rect_filled(area, 0.0, BACKGROUND);
         match &mut self.screen {
-            Screen::Welcome { error } => draw_message(
-                ui.painter(),
-                area,
-                "Drop a photo or a folder here",
-                error.as_deref().unwrap_or(
-                    "Space keep   X reject   Arrows browse   Ctrl+Z undo   Z zoom   Enter review   F full screen",
-                ),
-            ),
+            Screen::Welcome { .. } => wants_folder |= self.show_welcome(ui),
             Screen::Sorting(sorting) => {
                 sorting.show(ui, self.bounds);
                 if sorting.is_over() {
@@ -184,7 +283,18 @@ impl eframe::App for FlickApp {
                 }
             }
         }
+        if wants_folder {
+            self.ask_folder(frame);
+        }
     }
+}
+
+fn load_logo(ui: &Ui) -> TextureHandle {
+    let icon = eframe::icon_data::from_png_bytes(ICON).unwrap_or_default();
+    let size = [icon.width as usize, icon.height as usize];
+    let image = ColorImage::from_rgba_unmultiplied(size, &icon.rgba);
+    let options = TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
+    ui.load_texture("logo", image, options)
 }
 
 fn toggle_fullscreen(ui: &Ui) {

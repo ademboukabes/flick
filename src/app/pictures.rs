@@ -9,9 +9,8 @@ use eframe::egui::{
     vec2,
 };
 
-use super::widgets::describe;
 use super::zoom::Zoom;
-use crate::decode::DecodedPhoto;
+use crate::decode::{DecodeError, DecodedPhoto};
 use crate::preload::{Job, Loaded, Preloader};
 use crate::stamp::Stamp;
 
@@ -26,7 +25,7 @@ pub(super) struct Picture {
     /// The file as it was when decoded.
     pub(super) stamp: Option<Stamp>,
     /// The photo, or why it cannot be shown.
-    pub(super) content: Result<Texture, String>,
+    pub(super) content: Result<Texture, DecodeError>,
 }
 
 pub(super) struct Texture {
@@ -74,9 +73,7 @@ impl Pictures {
                 let picture = Picture {
                     bounds: job.bounds,
                     stamp,
-                    content: photo
-                        .map(|photo| Texture::upload(ui, photo))
-                        .map_err(|error| describe(&error)),
+                    content: photo.map(|photo| Texture::upload(ui, photo)),
                 };
                 self.loaded.insert(job.index, picture);
             }

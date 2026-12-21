@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
 use eframe::egui::{Context, Event, Key, Modifiers, RawInput, Ui, ViewportCommand};
-use flick::app::{FlickApp, native_options};
+use flick::app::{FlickApp, Language, native_options};
 use flick::photo_list::PhotoList;
 
 /// Pace of someone sorting 500 photos in under 5 minutes.
@@ -27,7 +27,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let ctx = Context::default();
-    let app = FlickApp::new(ctx.clone(), Some(&folder), None);
+    let app = FlickApp::new(ctx.clone(), Some(&folder), None, Language::English);
     let measure = Measure {
         app,
         photos,

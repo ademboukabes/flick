@@ -2,10 +2,12 @@
 
 use eframe::egui::{Align2, Key, Painter, Rect, ScrollArea, Ui, UiBuilder, vec2};
 
+use super::language::Language;
 use super::widgets::{
-    MARGIN, MUTED, TEXT, WARNING, describe_size, draw_message, draw_text, draw_title, split_bar,
+    Button, LARGE, MARGIN, MUTED, TEXT, WARNING, draw_message, draw_text, draw_title, show_buttons,
+    split_bar,
 };
-use crate::disposal::{Destination, Disposal, FOLDER_NAME, Failure, Outcome, Rejected};
+use crate::disposal::{Destination, Disposal, Failure, Outcome, Rejected};
 use crate::session::Session;
 
 const LINE_HEIGHT: f32 = 24.0;
@@ -26,6 +28,7 @@ pub(super) enum Progress {
 }
 
 pub(super) struct Removal {
+    language: Language,
     step: Step,
     confirmed: bool,
     closed: bool,
@@ -49,8 +52,9 @@ struct Report {
 
 impl Removal {
     /// Asks to confirm, unless there is nothing to send.
-    pub(super) fn ask(photos: Vec<Rejected>) -> Option<Self> {
+    pub(super) fn ask(photos: Vec<Rejected>, language: Language) -> Option<Self> {
         (!photos.is_empty()).then_some(Self {
+            language,
             step: Step::Asking(photos),
             confirmed: false,
             closed: false,
@@ -87,7 +91,7 @@ impl Removal {
             Step::Moving(disposal, destination) => {
                 if let Some(outcomes) = disposal.poll() {
                     session.settle(&outcomes);
-                    self.step = Step::Done(Report::new(outcomes, *destination));
+                    self.step = Step::Done(Report::new(outcomes, *destination, self.language));
                     progress = Progress::Settled;
                 }
             }
@@ -105,37 +109,69 @@ impl Removal {
     }
 
     fn draw(&mut self, ui: &mut Ui) {
+        let (language, texts) = (self.language, self.language.texts());
         let (content, bar) = split_bar(ui.painter(), ui.max_rect());
-        let help = match &self.step {
+        let message = content.translate(vec2(0.0, -LARGE));
+        let folder;
+        let (confirm, close) = match &self.step {
             Step::Asking(photos) => {
                 let size = photos.iter().filter_map(|photo| photo.stamp);
-                let size = describe_size(size.map(|stamp| stamp.size).sum());
-                let title = format!(
-                    "Send {} ({size}) to the Recycle Bin?",
-                    count_photos(photos.len())
-                );
-                let detail = "You can restore them from there. Other photos are not touched.";
-                draw_message(ui.painter(), content, &title, detail);
-                "Enter confirm   Esc cancel"
+                let size = size.map(|stamp| stamp.size).sum();
+                let title = language.ask(photos.len(), size);
+                draw_message(ui.painter(), message, &title, texts.ask_detail);
+                (Some(texts.send), texts.cancel)
             }
             Step::Moving(disposal, _) => {
                 let (done, total) = disposal.progress();
                 let title = format!("{done} / {total}");
-                draw_message(ui.painter(), content, &title, "Moving rejected photos");
-                "Please wait"
+                draw_message(ui.painter(), message, &title, texts.moving);
+                let left = bar.left_center() + vec2(MARGIN, 0.0);
+                let wait = texts.please_wait;
+                draw_text(ui.painter(), left, Align2::LEFT_CENTER, wait, MUTED);
+                return;
             }
             Step::Done(report) => {
                 let scroll = std::mem::take(&mut self.scroll);
-                report.draw(ui, content, scroll);
-                if report.refused.is_empty() {
-                    "Esc close"
+                let area = if report.left.is_empty() {
+                    message
                 } else {
-                    "Enter move them to the folder   Esc leave them"
+                    content.with_max_y(content.bottom() - 2.0 * LARGE)
+                };
+                report.draw(ui, area, scroll, language);
+                if report.refused.is_empty() {
+                    (None, texts.close)
+                } else {
+                    folder = language.use_folder(report.refused.len());
+                    (Some(folder.as_str()), texts.leave_in_place)
                 }
             }
         };
-        let left = bar.left_center() + vec2(MARGIN, 0.0);
-        draw_text(ui.painter(), left, Align2::LEFT_CENTER, help, MUTED);
+        let is_list = matches!(&self.step, Step::Done(report) if !report.left.is_empty());
+        let position = if is_list {
+            content.center_bottom() - vec2(0.0, LARGE)
+        } else {
+            message.center() + vec2(0.0, 2.0 * LARGE)
+        };
+        let close = Button {
+            label: close,
+            key: texts.key_escape,
+            is_main: false,
+        };
+        let confirm = confirm.map(|label| Button {
+            label,
+            key: texts.key_enter,
+            is_main: true,
+        });
+        let buttons: Vec<_> = confirm.into_iter().chain([close]).collect();
+        let clicked = show_buttons(ui, position, Align2::CENTER_CENTER, LARGE, &buttons);
+        if let Some(clicked) = clicked {
+            if buttons[clicked].is_main {
+                self.confirmed = true;
+            } else {
+                self.closed = true;
+            }
+            ui.request_repaint();
+        }
     }
 }
 
@@ -146,7 +182,7 @@ fn start(ui: &Ui, photos: Vec<Rejected>, destination: Destination) -> Step {
 }
 
 impl Report {
-    fn new(outcomes: Vec<Outcome>, destination: Destination) -> Self {
+    fn new(outcomes: Vec<Outcome>, destination: Destination, language: Language) -> Self {
         let mut moved = 0;
         let mut left = Vec::new();
         let mut refused = Vec::new();
@@ -156,31 +192,23 @@ impl Report {
                 continue;
             };
             let name = photo.path.file_name().unwrap_or_default();
-            left.push((name.to_string_lossy().into_owned(), failure.to_string()));
+            left.push((
+                name.to_string_lossy().into_owned(),
+                language.failure(&failure),
+            ));
             if failure == Failure::NoRecycleBin {
                 refused.push(photo);
             }
         }
-        let moved = count_photos(moved);
-        let (title, detail) = match destination {
-            Destination::RecycleBin => (
-                format!("{moved} sent to the Recycle Bin"),
-                "Restore them from there if you change your mind, or empty it to free the space.",
-            ),
-            Destination::Folder => (
-                format!("{moved} moved to {FOLDER_NAME}"),
-                "This folder is next to your photos. Delete it yourself to free the space.",
-            ),
-        };
         Self {
-            title,
-            detail,
+            title: language.moved(moved, destination),
+            detail: language.moved_detail(destination),
             left,
             refused,
         }
     }
 
-    fn draw(&self, ui: &mut Ui, area: Rect, scroll: f32) {
+    fn draw(&self, ui: &mut Ui, area: Rect, scroll: f32, language: Language) {
         if self.left.is_empty() {
             draw_message(ui.painter(), area, &self.title, self.detail);
             return;
@@ -189,15 +217,7 @@ impl Report {
         let column = Rect::from_center_size(area.center(), vec2(width, area.height() - 48.0));
         let top = column.left_top();
         draw_title(ui.painter(), top, Align2::LEFT_TOP, &self.title);
-        let summary = if self.refused.is_empty() {
-            format!("{} not moved:", count_photos(self.left.len()))
-        } else {
-            format!(
-                "{} not moved. Press Enter to move {} to {FOLDER_NAME} instead.",
-                count_photos(self.left.len()),
-                self.refused.len(),
-            )
-        };
+        let summary = language.not_moved(self.left.len());
         let below = top + vec2(0.0, 40.0);
         draw_text(ui.painter(), below, Align2::LEFT_TOP, &summary, WARNING);
         let list = column.with_min_y(below.y + 34.0);
@@ -228,13 +248,6 @@ fn draw_line(painter: &Painter, line: Rect, name: &str, reason: &str) {
     draw_text(painter, after, Align2::LEFT_CENTER, reason, MUTED);
 }
 
-fn count_photos(count: usize) -> String {
-    match count {
-        1 => "1 photo".to_owned(),
-        _ => format!("{count} photos"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -250,7 +263,7 @@ mod tests {
             (photo("b.jpg"), Err(Failure::Changed)),
             (photo("c.jpg"), Err(Failure::NoRecycleBin)),
         ];
-        let report = Report::new(outcomes, Destination::RecycleBin);
+        let report = Report::new(outcomes, Destination::RecycleBin, Language::English);
         assert_eq!(report.title, "1 photo sent to the Recycle Bin");
         let names: Vec<_> = report.left.iter().map(|(name, _)| name).collect();
         assert_eq!(names, ["b.jpg", "c.jpg"]);
@@ -259,6 +272,6 @@ mod tests {
 
     #[test]
     fn nothing_is_asked_without_rejected_photos() {
-        assert!(Removal::ask(Vec::new()).is_none());
+        assert!(Removal::ask(Vec::new(), Language::English).is_none());
     }
 }

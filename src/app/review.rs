@@ -8,11 +8,12 @@ use eframe::egui::{
     UiBuilder, Vec2, vec2,
 };
 
+use super::language::Language;
 use super::pictures::Pictures;
 use super::removal::{Progress, Removal};
 use super::widgets::{
-    MARGIN, MUTED, TEXT, describe_counts, describe_size, draw_message, draw_state, draw_text,
-    draw_title, split_bar,
+    Button, LARGE, MARGIN, MUTED, TEXT, draw_keys, draw_message, draw_state, draw_text, draw_title,
+    show_buttons, split_bar,
 };
 use crate::session::Session;
 use crate::triage::Decision;
@@ -27,6 +28,7 @@ const TILE_BACKGROUND: Color32 = Color32::from_gray(26);
 const FADED: Color32 = Color32::from_black_alpha(170);
 
 pub(super) struct Review {
+    language: Language,
     /// Photos that were rejected when the review opened.
     photos: Vec<usize>,
     /// Position in `photos`.
@@ -39,8 +41,9 @@ pub(super) struct Review {
 }
 
 impl Review {
-    pub(super) fn new(ctx: &Context, session: &Session) -> Self {
+    pub(super) fn new(ctx: &Context, session: &Session, language: Language) -> Self {
         Self {
+            language,
             photos: session.triage().rejected().collect(),
             selected: 0,
             columns: 1,
@@ -78,7 +81,7 @@ impl Review {
         }
         // Mac keyboards only have the second one.
         if matches!(key, Key::Delete | Key::Backspace) && !repeat {
-            self.removal = Removal::ask(session.rejected());
+            self.ask_to_remove(session);
             return true;
         }
         let Some(&photo) = self.photos.get(self.selected) else {
@@ -109,6 +112,10 @@ impl Review {
         true
     }
 
+    fn ask_to_remove(&mut self, session: &Session) {
+        self.removal = Removal::ask(session.rejected(), self.language);
+    }
+
     pub(super) fn show(&mut self, ui: &mut Ui, session: &mut Session) -> Progress {
         if let Some(removal) = &mut self.removal {
             let progress = removal.show(ui, session);
@@ -119,19 +126,54 @@ impl Review {
         }
         let (content, bar) = split_bar(ui.painter(), ui.max_rect());
         let (header, grid) = content.split_top_bottom_at_y(content.top() + HEADER_HEIGHT);
-        draw_header(ui.painter(), header, session);
+        self.show_header(ui, header, session);
+        let texts = self.language.texts();
         if self.photos.is_empty() {
-            let detail = "Rejected photos will be listed here";
-            draw_message(ui.painter(), grid, "No rejected photo", detail);
+            let (title, detail) = (texts.nothing_rejected, texts.nothing_rejected_detail);
+            draw_message(ui.painter(), grid, title, detail);
         } else {
             let builder = UiBuilder::new().max_rect(grid.shrink2(vec2(MARGIN, 0.0)));
             ui.scope_builder(builder, |ui| self.show_grid(ui, session));
         }
 
         let left = bar.left_center() + vec2(MARGIN, 0.0);
-        let help = "Space keep   X reject   Ctrl+Z undo   Del send to the Recycle Bin   Esc back to photos";
-        draw_text(ui.painter(), left, Align2::LEFT_CENTER, help, MUTED);
+        let keys = [
+            (texts.key_space, texts.keep),
+            ("X", texts.reject),
+            ("Ctrl+Z", texts.undo),
+            (texts.key_escape, texts.back_to_photos),
+        ];
+        draw_keys(ui.painter(), left, &keys);
         Progress::None
+    }
+
+    fn show_header(&mut self, ui: &Ui, area: Rect, session: &Session) {
+        let (painter, triage) = (ui.painter(), session.triage());
+        let left = area.left_top() + vec2(MARGIN + 5.0, 18.0);
+        let title = self.language.texts().review;
+        draw_title(painter, left, Align2::LEFT_TOP, title);
+        let summary = format!(
+            "{}   ·   {}",
+            self.language.counts(triage.counts()),
+            self.language.to_free(triage.rejected_size()),
+        );
+        let below = left + vec2(0.0, 34.0);
+        draw_text(painter, below, Align2::LEFT_TOP, &summary, MUTED);
+
+        let rejected = triage.counts().rejected;
+        if rejected == 0 {
+            return;
+        }
+        let send = Button {
+            label: &self.language.send_photos(rejected),
+            key: self.language.texts().key_delete,
+            is_main: true,
+        };
+        let right = area.right_center() - vec2(MARGIN + 5.0, 0.0);
+        if show_buttons(ui, right, Align2::RIGHT_CENTER, LARGE, &[send]).is_some() {
+            self.ask_to_remove(session);
+            ui.request_repaint();
+        }
     }
 
     fn show_grid(&mut self, ui: &mut Ui, session: &Session) {
@@ -192,32 +234,21 @@ impl Review {
             Some(Ok(texture)) => texture.draw_whole(painter, image),
             Some(Err(_)) => {
                 let center = image.center();
-                draw_text(painter, center, Align2::CENTER_CENTER, "Unreadable", MUTED);
+                let unreadable = self.language.texts().unreadable;
+                draw_text(painter, center, Align2::CENTER_CENTER, unreadable, MUTED);
             }
             None => {}
         }
         if decision != Some(Decision::Reject) {
             painter.rect_filled(image, 0.0, FADED);
         }
-        draw_state(painter, label.left_center() + vec2(8.0, 0.0), decision);
+        let state = label.left_center() + vec2(8.0, 0.0);
+        draw_state(painter, state, decision, self.language);
         if position == self.selected {
             let stroke = Stroke::new(2.0, TEXT);
             painter.rect_stroke(frame, radius, stroke, StrokeKind::Inside);
         }
     }
-}
-
-fn draw_header(painter: &Painter, area: Rect, session: &Session) {
-    let triage = session.triage();
-    let left = area.left_top() + vec2(MARGIN + 5.0, 18.0);
-    draw_title(painter, left, Align2::LEFT_TOP, "Review");
-    let summary = format!(
-        "{}   ·   {} to free",
-        describe_counts(triage.counts()),
-        describe_size(triage.rejected_size()),
-    );
-    let below = left + vec2(0.0, 34.0);
-    draw_text(painter, below, Align2::LEFT_TOP, &summary, MUTED);
 }
 
 /// Lists the tiles in the visible part of the grid, so that huge ones stay fast.
