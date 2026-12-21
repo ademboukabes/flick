@@ -11,6 +11,7 @@ categories = ["multimedia::images"]
 publish = false
 
 [dependencies]
+kamadak-exif = "0.6"
 thiserror = "2.0"
 
 [dev-dependencies]
