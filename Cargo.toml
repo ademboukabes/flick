@@ -10,6 +10,12 @@ keywords = ["photo", "image", "viewer", "culling", "sorting"]
 categories = ["multimedia::images"]
 publish = false
 
+[dependencies]
+thiserror = "2.0"
+
+[dev-dependencies]
+tempfile = "3.27"
+
 # egui and the image codecs are unusably slow without optimizations.
 [profile.dev.package."*"]
 opt-level = 3
