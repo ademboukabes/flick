@@ -1,6 +1,7 @@
 //! Window and keyboard.
 
 mod pictures;
+mod review;
 mod sorting;
 mod widgets;
 
@@ -163,7 +164,7 @@ impl eframe::App for FlickApp {
                 area,
                 "Drop a photo or a folder here",
                 error.as_deref().unwrap_or(
-                    "Space keep   X reject   Arrows browse   Ctrl+Z undo   F full screen",
+                    "Space keep   X reject   Arrows browse   Ctrl+Z undo   Enter review   F full screen",
                 ),
             ),
             Screen::Sorting(sorting) => sorting.show(ui, self.bounds),

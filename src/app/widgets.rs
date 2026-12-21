@@ -97,6 +97,22 @@ pub(super) fn describe_counts(counts: Counts) -> String {
     )
 }
 
+/// Formats a size like Explorer: powers of 1024 and one decimal.
+pub(super) fn describe_size(bytes: u64) -> String {
+    const UNITS: [&str; 4] = ["KB", "MB", "GB", "TB"];
+    if bytes < 1024 {
+        return format!("{bytes} bytes");
+    }
+    let mut unit = 0;
+    let mut scale: u64 = 1024;
+    while bytes / scale >= 1024 && unit + 1 < UNITS.len() {
+        scale *= 1024;
+        unit += 1;
+    }
+    let tenths = bytes % scale * 10 / scale;
+    format!("{}.{tenths} {}", bytes / scale, UNITS[unit])
+}
+
 /// Formats an error with its causes.
 pub(super) fn describe(error: &dyn std::error::Error) -> String {
     let mut text = error.to_string();
@@ -107,4 +123,19 @@ pub(super) fn describe(error: &dyn std::error::Error) -> String {
         source = cause.source();
     }
     text
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn sizes_use_the_largest_fitting_unit() {
+        assert_eq!(describe_size(0), "0 bytes");
+        assert_eq!(describe_size(1023), "1023 bytes");
+        assert_eq!(describe_size(1536), "1.5 KB");
+        assert_eq!(describe_size(1024 * 1024 - 1), "1023.9 KB");
+        assert_eq!(describe_size(5 << 30), "5.0 GB");
+        assert_eq!(describe_size(u64::MAX), "16777215.9 TB");
+    }
 }

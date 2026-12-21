@@ -5,6 +5,7 @@ use std::sync::Arc;
 use eframe::egui::{Align2, Context, Key, Painter, Rect, Ui, vec2};
 
 use super::pictures::Pictures;
+use super::review::Review;
 use super::widgets::{
     MARGIN, MUTED, TEXT, WARNING, describe_counts, draw_message, draw_state, draw_text, split_bar,
 };
@@ -13,15 +14,20 @@ use crate::session::{Notice, Session};
 use crate::triage::Decision;
 
 pub(super) struct Sorting {
+    ctx: Context,
     session: Session,
     pictures: Pictures,
+    /// Open on top of the photo.
+    review: Option<Review>,
 }
 
 impl Sorting {
     pub(super) fn new(ctx: &Context, session: Session, bounds: [usize; 2]) -> Self {
         let sorting = Self {
+            ctx: ctx.clone(),
             pictures: Pictures::new(ctx, Arc::clone(session.paths())),
             session,
+            review: None,
         };
         // Nothing can be finished yet: this only starts the decoding.
         let _ = sorting
@@ -37,7 +43,20 @@ impl Sorting {
     /// Returns whether the key was used.
     pub(super) fn handle_key(&mut self, key: Key, command: bool, repeat: bool) -> bool {
         if key == Key::Z && command {
-            self.session.undo();
+            if self.session.undo()
+                && let Some(review) = &mut self.review
+                && !review.select(self.session.triage().position())
+            {
+                // The photo is not in the review: go back to it.
+                self.review = None;
+            }
+            return true;
+        }
+        if let Some(review) = &mut self.review {
+            match key {
+                Key::Escape => self.review = None,
+                _ => return review.handle_key(&mut self.session, key, command, repeat),
+            }
             return true;
         }
         match key {
@@ -45,12 +64,17 @@ impl Sorting {
             Key::ArrowLeft => self.session.go_previous(),
             Key::Space if !repeat => self.decide(Decision::Keep),
             Key::X if !repeat && !command => self.decide(Decision::Reject),
+            Key::Enter if !repeat => self.open_review(),
             _ => return false,
         }
         true
     }
 
     pub(super) fn show(&mut self, ui: &mut Ui, bounds: [usize; 2]) {
+        if let Some(review) = &mut self.review {
+            review.show(ui, &self.session);
+            return;
+        }
         let nearby = self.nearby();
         self.pictures.update(ui, self.position(), &nearby, bounds);
         self.draw(ui.painter(), ui.max_rect());
@@ -68,7 +92,14 @@ impl Sorting {
     fn decide(&mut self, decision: Decision) {
         if let Some(picture) = self.pictures.get(self.position()) {
             self.session.decide(decision, picture.stamp);
+            if self.session.triage().counts().undecided == 0 {
+                self.open_review();
+            }
         }
+    }
+
+    fn open_review(&mut self) {
+        self.review = Some(Review::new(&self.ctx, &self.session));
     }
 
     fn draw(&self, painter: &Painter, area: Rect) {
