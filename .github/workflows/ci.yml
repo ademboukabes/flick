@@ -27,17 +27,6 @@ jobs:
       # Safe here only: these tests change the settings of the Recycle Bin.
       - run: cargo test --locked --test recycle_bin -- --ignored --skip recycle_until_killed
 
-  build:
+  package:
     needs: check
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ilammy/setup-nasm@v1
-      - run: rustup update stable && rustup default stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo build --release --locked
-      - uses: actions/upload-artifact@v7
-        with:
-          name: flick-windows-x64
-          path: target/release/flick.exe
-          if-no-files-found: error
+    uses: ./.github/workflows/package.yml
