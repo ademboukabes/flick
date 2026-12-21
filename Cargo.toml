@@ -1,11 +1,13 @@
 [package]
 name = "flick"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.95"
 description = "Sort hundreds of photos in minutes, without touching the mouse"
 license = "MIT"
 readme = "README.md"
+repository = "https://github.com/ademboukabes/flick"
+homepage = "https://ademboukabes.github.io/flick/"
 keywords = ["photo", "image", "viewer", "culling", "sorting"]
 categories = ["multimedia::images"]
 publish = false
