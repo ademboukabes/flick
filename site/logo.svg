@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Flick">
+  <rect width="256" height="256" rx="58" fill="#ff5436"/>
+  <!-- An F whose top bar is a photo being flicked away. -->
+  <path fill="#fff" d="M76 126.500a10 10 0 0 1 7.600-9.700l22-5.500A10 10 0 0 1 118 121v19h40a10 10 0 0 1 10 10v20a10 10 0 0 1-10 10h-40v24a10 10 0 0 1-10 10H86a10 10 0 0 1-10-10z"/>
+  <rect width="130" height="42" rx="10" transform="translate(63.500 68.500) rotate(-14)" fill="#ffe0ae"/>
+</svg>

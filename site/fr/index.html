@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flick – Triez des centaines de photos en quelques minutes</title>
+  <meta name="description" content="Une application rapide, gratuite et open source pour trier ses photos sur Windows. Une touche pour garder, une pour écarter.">
+  <meta property="og:title" content="Flick – Triez des centaines de photos en quelques minutes">
+  <meta property="og:description" content="Une application rapide, gratuite et open source pour trier ses photos sur Windows. Une touche pour garder, une pour écarter.">
+  <meta property="og:image" content="https://ademboukabes.github.io/flick/social.png">
+  <link rel="alternate" hreflang="en" href="https://ademboukabes.github.io/flick/">
+  <link rel="alternate" hreflang="fr" href="https://ademboukabes.github.io/flick/fr/">
+  <link rel="icon" href="../logo.svg">
+  <link rel="stylesheet" href="../style.css">
+  <script src="../demo.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="../logo.svg" alt="">
+    <strong>Flick</strong>
+    <a href="../" lang="en">English</a>
+    <a href="https://github.com/ademboukabes/flick">GitHub</a>
+  </header>
+  <main>
+    <div class="hero">
+      <h1>500 photos à trier ? Une touche chacune.</h1>
+      <p class="lead">Espace garde la photo, X l’écarte, et la suivante est déjà là. À la fin, les photos écartées vont à la corbeille, si vous le confirmez.</p>
+      <div>
+        <a class="download" href="https://github.com/ademboukabes/flick/releases/latest">Télécharger pour Windows</a>
+        <p>Gratuit. Windows 10 et 11, 64 bits.</p>
+      </div>
+    </div>
+
+    <div class="demo" aria-label="Essayez avec six images" role="group">
+      <div class="stage">
+          <img src="../photos/1.jpg" alt="" width="1000" height="750">
+          <img src="../photos/2.jpg" alt="" width="1000" height="750">
+          <img src="../photos/3.jpg" alt="" width="1000" height="750">
+          <img src="../photos/4.jpg" alt="" width="1000" height="750">
+          <img src="../photos/5.jpg" alt="" width="1000" height="750">
+          <img src="../photos/6.jpg" alt="" width="1000" height="750">
+        <div class="result" hidden>
+          <p class="title" data-text="{kept} gardées, {rejected} écartées"></p>
+          <p>Dans Flick, vous les revoyez ici avant que rien ne bouge.</p>
+          <p><button data-action="restart">Recommencer</button></p>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="keep" data-action="keep">Garder <kbd>Espace</kbd></button>
+        <button class="reject" data-action="reject">Écarter <kbd>X</kbd></button>
+        <button data-action="undo">Annuler <kbd>Ctrl+Z</kbd></button>
+        <output aria-live="polite"></output>
+      </div>
+    </div>
+
+    <section>
+      <h2>Du dossier plein aux bonnes photos</h2>
+      <div class="columns">
+        <div>
+          <h3>Ouvrez un dossier</h3>
+          <p>JPEG, PNG, WebP et HEIC, le format des iPhone, sans extension à installer.</p>
+        </div>
+        <div>
+          <h3>Décidez</h3>
+          <p>Zoomez pour vérifier la netteté. Annulez autant que vous voulez. Fermez Flick : il reprendra où vous en étiez.</p>
+        </div>
+        <div>
+          <h3>Confirmez</h3>
+          <p>Revoyez toutes les photos écartées, changez d’avis, puis mettez-les à la corbeille.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Vos photos restent à vous</h2>
+      <ul class="notes">
+        <li><strong>Rien ne bouge avant votre confirmation.</strong> Flick ne supprime jamais une photo définitivement et n’en modifie aucune.</li>
+        <li><strong>Pas de corbeille sur ce disque ?</strong> Les photos restent en place, et Flick propose de les déplacer dans un dossier à part.</li>
+        <li><strong>Ni compte, ni réseau, ni suivi.</strong> Flick ne se connecte jamais à Internet.</li>
+        <li><strong>Le projet est jeune.</strong> Essayez-le d’abord sur une copie de vos photos. Flick n’est pas encore signé : Windows peut afficher un avertissement à l’ouverture.</li>
+      </ul>
+    </section>
+  </main>
+  <footer>Flick est <a href="https://github.com/ademboukabes/flick">open source</a>, sous licence MIT.</footer>
+</body>
+</html>

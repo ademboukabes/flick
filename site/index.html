@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Flick – Sort hundreds of photos in minutes</title>
+  <meta name="description" content="A fast, free and open source app to sort photos on Windows. Keep or reject each one with a single key.">
+  <meta property="og:title" content="Flick – Sort hundreds of photos in minutes">
+  <meta property="og:description" content="A fast, free and open source app to sort photos on Windows. Keep or reject each one with a single key.">
+  <meta property="og:image" content="https://ademboukabes.github.io/flick/social.png">
+  <link rel="alternate" hreflang="en" href="https://ademboukabes.github.io/flick/">
+  <link rel="alternate" hreflang="fr" href="https://ademboukabes.github.io/flick/fr/">
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="demo.js" defer></script>
+</head>
+<body>
+  <header>
+    <img src="logo.svg" alt="">
+    <strong>Flick</strong>
+    <a href="fr/" lang="fr">Français</a>
+    <a href="https://github.com/ademboukabes/flick">GitHub</a>
+  </header>
+  <main>
+    <div class="hero">
+      <h1>500 photos to sort? One key each.</h1>
+      <p class="lead">Space keeps a photo, X rejects it, and the next one is already there. At the end, rejected photos go to the Recycle Bin, if you say so.</p>
+      <div>
+        <a class="download" href="https://github.com/ademboukabes/flick/releases/latest">Download for Windows</a>
+        <p>Free. Windows 10 and 11, 64-bit.</p>
+      </div>
+    </div>
+
+    <div class="demo" aria-label="Try it with six pictures" role="group">
+      <div class="stage">
+          <img src="photos/1.jpg" alt="" width="1000" height="750">
+          <img src="photos/2.jpg" alt="" width="1000" height="750">
+          <img src="photos/3.jpg" alt="" width="1000" height="750">
+          <img src="photos/4.jpg" alt="" width="1000" height="750">
+          <img src="photos/5.jpg" alt="" width="1000" height="750">
+          <img src="photos/6.jpg" alt="" width="1000" height="750">
+        <div class="result" hidden>
+          <p class="title" data-text="{kept} kept, {rejected} rejected"></p>
+          <p>In Flick, this is where you review them before anything moves.</p>
+          <p><button data-action="restart">Try again</button></p>
+        </div>
+      </div>
+      <div class="controls">
+        <button class="keep" data-action="keep">Keep <kbd>Space</kbd></button>
+        <button class="reject" data-action="reject">Reject <kbd>X</kbd></button>
+        <button data-action="undo">Undo <kbd>Ctrl+Z</kbd></button>
+        <output aria-live="polite"></output>
+      </div>
+    </div>
+
+    <section>
+      <h2>From full folder to good photos</h2>
+      <div class="columns">
+        <div>
+          <h3>Open a folder</h3>
+          <p>JPEG, PNG, WebP, and HEIC photos from iPhones, without installing any extension.</p>
+        </div>
+        <div>
+          <h3>Decide</h3>
+          <p>Zoom in to check a photo is sharp. Undo as far back as you like. Close Flick, and it resumes where you stopped.</p>
+        </div>
+        <div>
+          <h3>Confirm</h3>
+          <p>See every rejected photo again, change your mind, then send them to the Recycle Bin.</p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Your photos stay yours</h2>
+      <ul class="notes">
+        <li><strong>Nothing moves before you confirm.</strong> Flick never deletes a photo permanently and never edits one.</li>
+        <li><strong>No Recycle Bin on that drive?</strong> The photos stay in place, and Flick offers to move them to a separate folder.</li>
+        <li><strong>No account, no network, no tracking.</strong> Flick never connects to the internet.</li>
+        <li><strong>This is a young project.</strong> Try it on a copy of your photos first. Flick is not signed yet, so Windows may show a warning when you open it.</li>
+      </ul>
+    </section>
+  </main>
+  <footer>Flick is <a href="https://github.com/ademboukabes/flick">open source</a>, under the MIT license.</footer>
+</body>
+</html>
