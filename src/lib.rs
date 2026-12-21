@@ -5,3 +5,4 @@
 pub mod decode;
 pub mod orientation;
 pub mod photo_list;
+pub mod preload;
