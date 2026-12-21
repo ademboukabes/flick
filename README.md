@@ -14,7 +14,8 @@
 </div>
 
 Back from a trip with 500 photos? Open the folder, press `Space` to keep a photo
-or `X` to reject it. The next one is already there.
+or `X` to reject it. The next one is already there. At the end, send the rejected photos
+to the Recycle Bin.
 
 - **Fast.** Nearby photos are decoded before you ask for them.
 - **Safe.** Rejected photos go to the Recycle Bin, and only after you confirm.
@@ -33,7 +34,8 @@ any Windows extension. Animated WebP files are not supported.
 
 ## Usage
 
-Drop a photo or a folder on the window, or run `flick <photo or folder>`.
+Press `O` to open a folder, drop one on the window, or run `flick <photo or folder>`.
+Flick speaks English and French, following the language of Windows.
 
 | Key | Action |
 | --- | --- |
@@ -41,6 +43,7 @@ Drop a photo or a folder on the window, or run `flick <photo or folder>`.
 | `Space` | Keep, then go to the next photo |
 | `X` | Reject, then go to the next photo |
 | `Ctrl+Z` | Undo the last decision |
+| `O` | Open a folder |
 | `Z` | Actual size / fit to the window |
 | `Shift` + arrows | Move around a zoomed photo |
 | `Enter` | Review the rejected photos |
@@ -48,7 +51,7 @@ Drop a photo or a folder on the window, or run `flick <photo or folder>`.
 | `F` | Full screen |
 | `Esc` | Close the review or leave full screen |
 
-The mouse is optional: the wheel zooms from 10% to 800%, and dragging moves the photo.
+The mouse is optional: buttons cover the main actions, the wheel zooms from 10% to 800%, and dragging moves the photo.
 Changing photo resets the zoom.
 
 The review opens by itself once every photo has a decision. The same keys keep or
@@ -119,16 +122,20 @@ Apple M4, a preloaded photo appears in 18 ms (95th percentile).
 | `journal` | Saves decisions to disk as they are made |
 | `disposal` | Moves rejected photos away: the only module that touches them |
 | `session` | Ties a folder, its decisions and its journal together |
-| `app` | Window, keyboard and drawing, with one submodule per screen |
+| `app` | Window, keyboard, texts and drawing, with one submodule per screen |
 
 ## Roadmap
 
 - [x] **Prototype:** JPEG, PNG, WebP and HEIC, navigation, keep, reject and undo
 - [ ] **1.0:** ~~resuming a session~~, ~~a final review~~, ~~sending rejected photos to the
-  Recycle Bin after confirmation~~, ~~zoom~~, English and French, an installer
+  Recycle Bin after confirmation~~, ~~zoom~~, ~~English and French~~, an installer
 - [ ] **1.1:** side-by-side comparison, near-duplicates, RAW + JPEG pairs, Live Photos
 
 Editing, cloud storage, albums and face recognition are out of scope.
+
+## Contributing
+
+Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
