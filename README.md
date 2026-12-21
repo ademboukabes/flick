@@ -22,8 +22,12 @@ or `X` to reject it. The next one is already there.
 - **Native.** A single Rust executable, without a browser inside.
 
 > [!NOTE]
-> Flick is a **prototype for Windows**. It opens JPEG files only, and decisions are
-> lost when it closes. See the [roadmap](#roadmap).
+> Flick is a **prototype for Windows**. Decisions are lost when it closes. See the [roadmap](#roadmap).
+
+## Formats
+
+JPEG, PNG, WebP and HEIC, the format of iPhone photos. HEIC works without installing
+any Windows extension. Animated WebP files are not supported.
 
 ## Usage
 
@@ -80,16 +84,16 @@ Apple M4, a preloaded photo appears in 18 ms (95th percentile).
 | --- | --- |
 | `photo_list` | Lists the photos of a folder in Explorer order |
 | `orientation` | Applies the EXIF orientation |
-| `decode` | Decodes a JPEG at display size |
+| `decode` | Decodes a photo at display size, with one submodule per format |
 | `preload` | Decodes nearby photos on background threads |
 | `triage` | Tracks position, decisions and undo |
 | `app` | Window, keyboard and drawing |
 
 ## Roadmap
 
-- [x] **Prototype:** JPEG, navigation, keep, reject and undo
-- [ ] **1.0:** PNG, WebP and HEIC, zoom, a final review, sending rejected photos to
-  the Recycle Bin after confirmation, resuming a session, English and French
+- [x] **Prototype:** JPEG, PNG, WebP and HEIC, navigation, keep, reject and undo
+- [ ] **1.0:** zoom, a final review, sending rejected photos to the Recycle Bin after
+  confirmation, resuming a session, English and French
 - [ ] **1.1:** side-by-side comparison, near-duplicates, RAW + JPEG pairs, Live Photos
 
 Editing, cloud storage, albums and face recognition are out of scope.
