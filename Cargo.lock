@@ -556,6 +556,7 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "fast_image_resize",
+ "image",
  "kamadak-exif",
  "tempfile",
  "thiserror 2.0.21",

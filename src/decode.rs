@@ -1,6 +1,7 @@
 //! Decodes photos at the size they are displayed.
 
 mod jpeg;
+mod png;
 
 use std::io;
 
@@ -25,6 +26,9 @@ pub enum DecodeError {
     /// The file is not a valid JPEG.
     #[error("damaged or unsupported JPEG")]
     Jpeg(#[from] turbojpeg::Error),
+    /// The file is not a valid PNG.
+    #[error("damaged or unsupported PNG")]
+    Png(#[from] image::ImageError),
     /// The decoded photo has an unusable size.
     #[error("unusable photo size")]
     Buffer(#[from] ImageBufferError),
@@ -48,6 +52,7 @@ pub struct DecodedPhoto {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Format {
     Jpeg,
+    Png,
 }
 
 /// Pixels as a decoder returns them, before the photo is turned upright.
@@ -62,8 +67,11 @@ struct Raster {
 /// Meaning of the bytes of a [`Raster`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Layout {
+    Rgb,
     /// The fourth byte is padding.
     Rgbx,
+    /// Alpha is not premultiplied.
+    Rgba,
 }
 
 /// Decodes a photo upright and reduced to fit in `bounds`, never enlarged.
@@ -77,6 +85,7 @@ pub fn decode_photo(encoded: &[u8], bounds: [usize; 2]) -> Result<DecodedPhoto, 
     let bounds = orientation.apply_to_size(bounds);
     let raster = match format {
         Format::Jpeg => jpeg::decode(encoded, bounds)?,
+        Format::Png => png::decode(encoded)?,
     };
 
     let full_size = raster.full_size;
@@ -95,6 +104,7 @@ impl Format {
     fn detect(encoded: &[u8]) -> Option<Self> {
         match encoded {
             [0xFF, 0xD8, 0xFF, ..] => Some(Self::Jpeg),
+            [0x89, b'P', b'N', b'G', ..] => Some(Self::Png),
             _ => None,
         }
     }
@@ -112,7 +122,7 @@ impl Raster {
         let mut resized = ResizeImage::new(target_width, target_height, pixel_type);
         let options = ResizeOptions::new()
             .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
-            .use_alpha(false);
+            .use_alpha(self.layout == Layout::Rgba);
         Resizer::new().resize(&source, &mut resized, &options)?;
         Ok(Self {
             pixels: resized.into_vec(),
@@ -123,7 +133,11 @@ impl Raster {
 
     fn into_colors(self) -> Vec<Color32> {
         match self.layout {
+            Layout::Rgb => colors(&self.pixels, |[r, g, b]| Color32::from_rgb(r, g, b)),
             Layout::Rgbx => colors(&self.pixels, |[r, g, b, _]| Color32::from_rgb(r, g, b)),
+            Layout::Rgba => colors(&self.pixels, |[r, g, b, a]| {
+                Color32::from_rgba_unmultiplied(r, g, b, a)
+            }),
         }
     }
 }
@@ -131,7 +145,8 @@ impl Raster {
 impl Layout {
     fn pixel_type(self) -> PixelType {
         match self {
-            Self::Rgbx => PixelType::U8x4,
+            Self::Rgb => PixelType::U8x3,
+            Self::Rgbx | Self::Rgba => PixelType::U8x4,
         }
     }
 }
@@ -159,15 +174,17 @@ fn to_u32(side: usize) -> u32 {
 
 #[cfg(test)]
 mod tests {
+    use std::io::Cursor;
+
     use turbojpeg::{Image, PixelFormat};
 
     use super::*;
 
     const LARGE: [usize; 2] = [10_000, 10_000];
 
-    /// Encodes a photo whose left half is red and right half is blue.
-    fn red_blue_jpeg(width: usize, height: usize) -> Vec<u8> {
-        let pixels: Vec<u8> = (0..width * height)
+    /// Draws a photo whose left half is red and right half is blue.
+    fn red_blue_pixels(width: usize, height: usize) -> Vec<u8> {
+        (0..width * height)
             .flat_map(|i| {
                 if i % width < width / 2 {
                     [255, 0, 0]
@@ -175,7 +192,11 @@ mod tests {
                     [0, 0, 255]
                 }
             })
-            .collect();
+            .collect()
+    }
+
+    fn red_blue_jpeg(width: usize, height: usize) -> Vec<u8> {
+        let pixels = red_blue_pixels(width, height);
         let image = Image {
             pixels: pixels.as_slice(),
             width,
@@ -237,5 +258,39 @@ mod tests {
         assert!(decode_photo(b"", LARGE).is_err());
         assert!(decode_photo(b"definitely not a jpeg", LARGE).is_err());
         assert!(decode_photo(&red_blue_jpeg(64, 64)[..20], LARGE).is_err());
+        assert!(decode_photo(b"\x89PNG\r\n\x1A\ndamaged", LARGE).is_err());
+    }
+
+    fn png(pixels: &[u8], [width, height]: [u32; 2], color: image::ExtendedColorType) -> Vec<u8> {
+        let mut png = Cursor::new(Vec::new());
+        image::write_buffer_with_format(
+            &mut png,
+            pixels,
+            width,
+            height,
+            color,
+            image::ImageFormat::Png,
+        )
+        .unwrap();
+        png.into_inner()
+    }
+
+    #[test]
+    fn png_photos_are_decoded_and_reduced() {
+        let pixels = red_blue_pixels(400, 300);
+        let png = png(&pixels, [400, 300], image::ExtendedColorType::Rgb8);
+        let photo = decode_photo(&png, [100, 100]).unwrap();
+        assert_eq!(photo.image.resolution(), [100, 75]);
+        assert_eq!(photo.full_size, [400, 300]);
+        assert!(is_red(photo.image[(10, 40)]));
+        assert!(!is_red(photo.image[(90, 40)]));
+    }
+
+    #[test]
+    fn png_transparency_is_kept() {
+        let pixels = [255, 0, 0, 0].repeat(16);
+        let png = png(&pixels, [4, 4], image::ExtendedColorType::Rgba8);
+        let photo = decode_photo(&png, [2, 2]).unwrap();
+        assert_eq!(photo.image[(0, 0)], Color32::TRANSPARENT);
     }
 }
