@@ -9,7 +9,7 @@ use std::sync::Arc;
 
 use thiserror::Error;
 
-const EXTENSIONS: [&str; 3] = ["jpg", "jpeg", "png"];
+const EXTENSIONS: [&str; 4] = ["jpg", "jpeg", "png", "webp"];
 
 /// Reasons a path cannot be opened as a set of photos.
 #[derive(Debug, Error)]

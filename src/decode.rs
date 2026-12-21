@@ -2,6 +2,7 @@
 
 mod jpeg;
 mod png;
+mod webp;
 
 use std::io;
 
@@ -29,6 +30,9 @@ pub enum DecodeError {
     /// The file is not a valid PNG.
     #[error("damaged or unsupported PNG")]
     Png(#[from] image::ImageError),
+    /// The file is not a valid still WebP.
+    #[error("damaged, animated or unsupported WebP")]
+    WebP,
     /// The decoded photo has an unusable size.
     #[error("unusable photo size")]
     Buffer(#[from] ImageBufferError),
@@ -53,6 +57,7 @@ pub struct DecodedPhoto {
 enum Format {
     Jpeg,
     Png,
+    WebP,
 }
 
 /// Pixels as a decoder returns them, before the photo is turned upright.
@@ -86,6 +91,7 @@ pub fn decode_photo(encoded: &[u8], bounds: [usize; 2]) -> Result<DecodedPhoto, 
     let raster = match format {
         Format::Jpeg => jpeg::decode(encoded, bounds)?,
         Format::Png => png::decode(encoded)?,
+        Format::WebP => webp::decode(encoded)?,
     };
 
     let full_size = raster.full_size;
@@ -105,6 +111,21 @@ impl Format {
         match encoded {
             [0xFF, 0xD8, 0xFF, ..] => Some(Self::Jpeg),
             [0x89, b'P', b'N', b'G', ..] => Some(Self::Png),
+            [
+                b'R',
+                b'I',
+                b'F',
+                b'F',
+                _,
+                _,
+                _,
+                _,
+                b'W',
+                b'E',
+                b'B',
+                b'P',
+                ..,
+            ] => Some(Self::WebP),
             _ => None,
         }
     }
@@ -258,6 +279,7 @@ mod tests {
         assert!(decode_photo(b"", LARGE).is_err());
         assert!(decode_photo(b"definitely not a jpeg", LARGE).is_err());
         assert!(decode_photo(&red_blue_jpeg(64, 64)[..20], LARGE).is_err());
+        assert!(decode_photo(b"RIFF\0\0\0\0WEBPdamaged", LARGE).is_err());
         assert!(decode_photo(b"\x89PNG\r\n\x1A\ndamaged", LARGE).is_err());
     }
 
@@ -292,5 +314,16 @@ mod tests {
         let png = png(&pixels, [4, 4], image::ExtendedColorType::Rgba8);
         let photo = decode_photo(&png, [2, 2]).unwrap();
         assert_eq!(photo.image[(0, 0)], Color32::TRANSPARENT);
+    }
+
+    #[test]
+    fn webp_photos_are_decoded_and_reduced() {
+        let pixels = red_blue_pixels(400, 300);
+        let webp = ::webp::Encoder::from_rgb(&pixels, 400, 300).encode(90.0);
+        let photo = decode_photo(&webp, [100, 100]).unwrap();
+        assert_eq!(photo.image.resolution(), [100, 75]);
+        assert_eq!(photo.full_size, [400, 300]);
+        assert!(is_red(photo.image[(10, 40)]));
+        assert!(!is_red(photo.image[(90, 40)]));
     }
 }
