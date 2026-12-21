@@ -245,7 +245,8 @@ impl Session {
 
     fn preload(&mut self) -> Vec<Loaded> {
         let bounds = self.bounds;
-        let wanted = window(self.triage.position(), self.paths.len())
+        let position = self.triage.position();
+        let wanted = window(position, self.paths.len())
             .filter(|index| {
                 self.photos
                     .get(index)
@@ -253,7 +254,7 @@ impl Session {
             })
             .map(|index| Job { index, bounds })
             .collect();
-        self.preloader.exchange(wanted)
+        self.preloader.exchange(position, wanted)
     }
 
     fn draw(&self, painter: &Painter, area: Rect) {

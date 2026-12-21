@@ -51,6 +51,8 @@ struct Shared {
 
 #[derive(Default)]
 struct State {
+    /// Index of the photo on screen.
+    current: usize,
     wanted: Vec<Job>,
     running: Vec<Job>,
     finished: Vec<Loaded>,
@@ -78,12 +80,15 @@ impl Preloader {
 
     /// Replaces the wanted jobs, most urgent first, and takes the finished ones.
     ///
+    /// `current` is the photo on screen: no other job starts while it is decoding.
+    ///
     /// Jobs that are no longer wanted are dropped, unless already decoding. Doing
     /// both under one lock guarantees that a job is never run twice.
     #[must_use]
-    pub fn exchange(&self, wanted: Vec<Job>) -> Vec<Loaded> {
+    pub fn exchange(&self, current: usize, wanted: Vec<Job>) -> Vec<Loaded> {
         let mut state = self.shared.lock();
         let finished = std::mem::take(&mut state.finished);
+        state.current = current;
         state.wanted = wanted;
         state
             .wanted
@@ -145,6 +150,7 @@ impl Shared {
         let wanted = !state.stopped && state.wanted.contains(&job);
         if !wanted {
             state.running.retain(|running| *running != job);
+            self.work_available.notify_all();
         }
         wanted
     }
@@ -154,11 +160,16 @@ impl Shared {
         state.running.retain(|job| *job != loaded.job);
         state.wanted.retain(|job| *job != loaded.job);
         state.finished.push(loaded);
+        // The other threads may have been waiting for the current photo.
+        self.work_available.notify_all();
     }
 }
 
 impl State {
     fn start_next(&mut self) -> Option<Job> {
+        if self.running.iter().any(|job| job.index == self.current) {
+            return None;
+        }
         let job = *self.wanted.iter().find(|job| !self.running.contains(job))?;
         self.running.push(job);
         Some(job)
@@ -193,12 +204,27 @@ mod tests {
     #[test]
     fn jobs_start_by_urgency_and_only_once() {
         let mut state = State {
+            current: 4,
             wanted: vec![job(5), job(6)],
             ..State::default()
         };
         assert_eq!(state.start_next(), Some(job(5)));
         assert_eq!(state.start_next(), Some(job(6)));
         assert_eq!(state.start_next(), None);
+    }
+
+    #[test]
+    fn nothing_competes_with_the_photo_on_screen() {
+        let mut state = State {
+            current: 5,
+            wanted: vec![job(5), job(6)],
+            ..State::default()
+        };
+        assert_eq!(state.start_next(), Some(job(5)));
+        assert_eq!(state.start_next(), None);
+        state.running.clear();
+        state.wanted.remove(0);
+        assert_eq!(state.start_next(), Some(job(6)));
     }
 
     #[test]
@@ -215,14 +241,14 @@ mod tests {
             // The receiver is gone once the test has ended.
             let _ = sender.send(());
         });
-        let mut loaded = preloader.exchange(vec![job(0), job(1), job(2)]);
+        let mut loaded = preloader.exchange(0, vec![job(0), job(1), job(2)]);
         while loaded.len() < 3 {
             ready.recv_timeout(Duration::from_secs(10)).unwrap();
             let missing = (0..3)
                 .filter(|index| loaded.iter().all(|done| done.job.index != *index))
                 .map(job)
                 .collect();
-            loaded.extend(preloader.exchange(missing));
+            loaded.extend(preloader.exchange(0, missing));
         }
 
         loaded.sort_by_key(|done| done.job.index);
