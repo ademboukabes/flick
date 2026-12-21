@@ -24,6 +24,8 @@ jobs:
       - run: cargo fmt --check
       - run: cargo clippy --all-targets --locked
       - run: cargo test --locked
+      # Safe here only: these tests change the settings of the Recycle Bin.
+      - run: cargo test --locked --test recycle_bin -- --ignored --skip recycle_until_killed
 
   build:
     needs: check

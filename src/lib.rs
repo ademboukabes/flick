@@ -1,9 +1,11 @@
 //! Fast, keyboard-driven photo sorting.
 //!
-//! Flick never modifies, moves or deletes a photo: it only remembers decisions.
+//! Flick only remembers decisions, until the user confirms that rejected photos should go
+//! to the Recycle Bin. It never modifies a photo, nor deletes one permanently.
 
 pub mod app;
 pub mod decode;
+pub mod disposal;
 pub mod journal;
 pub mod orientation;
 pub mod photo_list;
