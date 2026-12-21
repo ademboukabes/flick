@@ -72,6 +72,18 @@ Close Flick whenever you want: opening the folder again resumes where you left o
 Decisions are saved in `%LOCALAPPDATA%\Flick`, never next to your photos. If a photo
 changed in the meantime, Flick forgets its decision and asks again.
 
+## Installing
+
+Each [release](https://github.com/ademboukabes/flick/releases) has two versions for
+Windows 10 and 11, 64-bit:
+
+- `Flick-Setup.exe` installs Flick for you only, without administrator rights. It can add
+  "Sort with Flick" to the menu of folders.
+- `Flick-Portable.zip` runs without installing anything.
+
+Flick is not signed yet, so Windows may show a warning. `SHA256SUMS.txt` lets you check
+your download. Uninstalling leaves your photos and `%LOCALAPPDATA%\Flick` alone.
+
 ## Building
 
 You need [Rust](https://rustup.rs), [CMake](https://cmake.org) and
@@ -128,7 +140,8 @@ Apple M4, a preloaded photo appears in 18 ms (95th percentile).
 
 - [x] **Prototype:** JPEG, PNG, WebP and HEIC, navigation, keep, reject and undo
 - [ ] **1.0:** ~~resuming a session~~, ~~a final review~~, ~~sending rejected photos to the
-  Recycle Bin after confirmation~~, ~~zoom~~, ~~English and French~~, an installer
+  Recycle Bin after confirmation~~, ~~zoom~~, ~~English and French~~, ~~an installer~~,
+  photo details, a light theme
 - [ ] **1.1:** side-by-side comparison, near-duplicates, RAW + JPEG pairs, Live Photos
 
 Editing, cloud storage, albums and face recognition are out of scope.
