@@ -17,13 +17,14 @@ Back from a trip with 500 photos? Open the folder, press `Space` to keep a photo
 or `X` to reject it. The next one is already there.
 
 - **Fast.** Nearby photos are decoded before you ask for them.
-- **Safe.** Flick never modifies, moves or deletes a photo.
+- **Safe.** Rejected photos go to the Recycle Bin, and only after you confirm.
 - **Private.** No account, no network, no telemetry.
 - **Native.** A single Rust executable, without a browser inside.
 
 > [!NOTE]
-> Flick is a **prototype for Windows**. It remembers what you reject, but does not send
-> it to the Recycle Bin yet. See the [roadmap](#roadmap).
+> Flick is a **prototype for Windows**. Automated tests check the Recycle Bin on Windows,
+> but nobody has used it on a real PC yet: try it on a copy of your photos first. See
+> the [roadmap](#roadmap).
 
 ## Formats
 
@@ -43,6 +44,7 @@ Drop a photo or a folder on the window, or run `flick <photo or folder>`.
 | `Z` | Actual size / fit to the window |
 | `Shift` + arrows | Move around a zoomed photo |
 | `Enter` | Review the rejected photos |
+| `Del` | In the review, send the rejected photos to the Recycle Bin |
 | `F` | Full screen |
 | `Esc` | Close the review or leave full screen |
 
@@ -51,6 +53,17 @@ Changing photo resets the zoom.
 
 The review opens by itself once every photo has a decision. The same keys keep or
 reject photos there, and the arrows move between them.
+
+## Safety
+
+- No file is touched before you press `Del` in the review, then `Enter` to confirm.
+- Flick never deletes a photo permanently, and never changes its content.
+- Without a Recycle Bin, as on most USB drives and network folders, photos stay in place.
+  Flick then offers to move them to a folder called `_Flick_a_supprimer`, next to them.
+- A photo that changed since you rejected it is left alone.
+- Every photo left in place is listed, with the reason.
+
+## Sessions
 
 Close Flick whenever you want: opening the folder again resumes where you left off.
 Decisions are saved in `%LOCALAPPDATA%\Flick`, never next to your photos. If a photo
@@ -76,7 +89,8 @@ cargo test
 ## Performance
 
 Flick decodes the next three photos and the previous one in the background, at
-screen size rather than full resolution, which is only decoded to zoom in. Measure it on your own machine:
+screen size rather than full resolution, which is only
+decoded to zoom in. Measure it on your own machine:
 
 ```sh
 cargo run --release --example generate_photos -- photos
@@ -103,14 +117,15 @@ Apple M4, a preloaded photo appears in 18 ms (95th percentile).
 | `triage` | Tracks position, decisions and undo |
 | `stamp` | Notices when a file changed since a decision |
 | `journal` | Saves decisions to disk as they are made |
+| `disposal` | Moves rejected photos away: the only module that touches them |
 | `session` | Ties a folder, its decisions and its journal together |
 | `app` | Window, keyboard and drawing, with one submodule per screen |
 
 ## Roadmap
 
 - [x] **Prototype:** JPEG, PNG, WebP and HEIC, navigation, keep, reject and undo
-- [ ] **1.0:** ~~resuming a session~~, ~~a final review~~, sending rejected photos to the
-  Recycle Bin after confirmation, ~~zoom~~, English and French
+- [ ] **1.0:** ~~resuming a session~~, ~~a final review~~, ~~sending rejected photos to the
+  Recycle Bin after confirmation~~, ~~zoom~~, English and French, an installer
 - [ ] **1.1:** side-by-side comparison, near-duplicates, RAW + JPEG pairs, Live Photos
 
 Editing, cloud storage, albums and face recognition are out of scope.
