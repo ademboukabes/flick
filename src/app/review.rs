@@ -167,7 +167,7 @@ impl Review {
         let (image, label) = frame.split_top_bottom_at_y(frame.bottom() - TILE_LABEL_HEIGHT);
         let image = image.shrink(5.0);
         match self.thumbnails.get(index).map(|picture| &picture.content) {
-            Some(Ok(texture)) => texture.draw(painter, image),
+            Some(Ok(texture)) => texture.draw_whole(painter, image),
             Some(Err(_)) => {
                 let center = image.center();
                 draw_text(painter, center, Align2::CENTER_CENTER, "Unreadable", MUTED);

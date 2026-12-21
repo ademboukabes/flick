@@ -10,6 +10,7 @@ use eframe::egui::{
 };
 
 use super::widgets::describe;
+use super::zoom::Zoom;
 use crate::decode::DecodedPhoto;
 use crate::preload::{Job, Loaded, Preloader};
 use crate::stamp::Stamp;
@@ -97,16 +98,34 @@ impl Texture {
         }
     }
 
-    /// Draws the photo centered and as large as possible, up to its full size.
-    pub(super) fn draw(&self, painter: &Painter, area: Rect) {
-        let full_size = self.full_size / painter.pixels_per_point();
-        let ratio = (area.size() / full_size).min_elem().min(1.0);
+    /// Returns the size of the photo before any reduction.
+    pub(super) fn full_size(&self) -> Vec2 {
+        self.full_size
+    }
+
+    /// Returns the largest scale at which the photo is still sharp.
+    pub(super) fn sharp_scale(&self) -> f32 {
+        self.handle.resolution_vec2().x / self.full_size.x
+    }
+
+    /// Draws the whole photo centered in `area`.
+    pub(super) fn draw_whole(&self, painter: &Painter, area: Rect) {
+        let screen = area.size() * painter.pixels_per_point();
+        self.draw(painter, area, Zoom::fit(self.full_size, screen));
+    }
+
+    /// Draws the part of the photo that `zoom` shows in `area`.
+    pub(super) fn draw(&self, painter: &Painter, area: Rect, zoom: Zoom) {
+        let scale = zoom.scale / painter.pixels_per_point();
+        let top_left = area.center() - zoom.center * scale;
         let whole_texture = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-        painter.image(
-            self.handle.id(),
-            Rect::from_center_size(area.center(), full_size * ratio),
-            whole_texture,
-            Color32::WHITE,
-        );
+        painter
+            .with_clip_rect(area.intersect(painter.clip_rect()))
+            .image(
+                self.handle.id(),
+                Rect::from_min_size(top_left, self.full_size * scale),
+                whole_texture,
+                Color32::WHITE,
+            );
     }
 }

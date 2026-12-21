@@ -4,10 +4,11 @@ mod pictures;
 mod review;
 mod sorting;
 mod widgets;
+mod zoom;
 
 use std::path::{Path, PathBuf};
 
-use eframe::egui::{self, Context, Event, Key, Ui, ViewportBuilder, ViewportCommand};
+use eframe::egui::{self, Context, Event, Key, Modifiers, Ui, ViewportBuilder, ViewportCommand};
 
 use self::sorting::Sorting;
 use self::widgets::{BACKGROUND, describe, draw_message};
@@ -133,19 +134,19 @@ impl FlickApp {
                 ..
             } = event
             {
-                self.handle_key(ui, key, modifiers.command, repeat);
+                self.handle_key(ui, key, modifiers, repeat);
             }
         }
     }
 
-    fn handle_key(&mut self, ui: &Ui, key: Key, command: bool, repeat: bool) {
+    fn handle_key(&mut self, ui: &Ui, key: Key, modifiers: Modifiers, repeat: bool) {
         if let Screen::Sorting(sorting) = &mut self.screen
-            && sorting.handle_key(key, command, repeat)
+            && sorting.handle_key(key, modifiers, repeat)
         {
             return;
         }
         match key {
-            Key::F if !repeat && !command => toggle_fullscreen(ui),
+            Key::F if !repeat && !modifiers.command => toggle_fullscreen(ui),
             Key::Escape => ui.send_viewport_cmd(ViewportCommand::Fullscreen(false)),
             _ => {}
         }
@@ -164,7 +165,7 @@ impl eframe::App for FlickApp {
                 area,
                 "Drop a photo or a folder here",
                 error.as_deref().unwrap_or(
-                    "Space keep   X reject   Arrows browse   Ctrl+Z undo   Enter review   F full screen",
+                    "Space keep   X reject   Arrows browse   Ctrl+Z undo   Z zoom   Enter review   F full screen",
                 ),
             ),
             Screen::Sorting(sorting) => sorting.show(ui, self.bounds),
