@@ -16,6 +16,7 @@ const VERSION: &str = "flick 1";
 const KEEP: &str = "K";
 const REJECT: &str = "X";
 const UNDO: &str = "U";
+const FORGET: &str = "F";
 const NO_STAMP: &str = "-";
 
 /// A saved decision that was not undone.
@@ -93,6 +94,18 @@ impl Journal {
         self.append(&format!("{UNDO}\t{name}\n"))
     }
 
+    /// Saves that no decision stands anymore on the photo called `name`.
+    ///
+    /// Otherwise a photo restored from the Recycle Bin would still be rejected.
+    ///
+    /// # Errors
+    ///
+    /// Same as [`Journal::decide`].
+    pub fn forget(&mut self, name: &OsStr) -> io::Result<()> {
+        let name = storable(name)?;
+        self.append(&format!("{FORGET}\t{name}\n"))
+    }
+
     fn append(&mut self, line: &str) -> io::Result<()> {
         let file = match &mut self.file {
             Some(file) => file,
@@ -146,6 +159,7 @@ fn parse(lines: &str) -> Option<Vec<Entry>> {
                 let undone = entries.iter().rposition(|entry| entry.name == name)?;
                 entries.remove(undone);
             }
+            (FORGET, name) => entries.retain(|entry| entry.name != name),
             _ => entries.push(parse_decision(line)?),
         }
     }
@@ -245,6 +259,17 @@ mod tests {
         journal.decide(OsStr::new("b.jpg"), REJECTED).unwrap();
         journal.undo(OsStr::new("b.jpg")).unwrap();
         assert_eq!(fixture.entries(), [("a.jpg".to_owned(), KEPT)]);
+    }
+
+    #[test]
+    fn forgotten_photos_lose_all_their_decisions() {
+        let fixture = Fixture::new();
+        let (mut journal, _) = fixture.open().unwrap();
+        journal.decide(OsStr::new("a.jpg"), KEPT).unwrap();
+        journal.decide(OsStr::new("b.jpg"), KEPT).unwrap();
+        journal.decide(OsStr::new("a.jpg"), REJECTED).unwrap();
+        journal.forget(OsStr::new("a.jpg")).unwrap();
+        assert_eq!(fixture.entries(), [("b.jpg".to_owned(), KEPT)]);
     }
 
     #[test]

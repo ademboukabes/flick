@@ -139,6 +139,30 @@ impl Triage {
         self.history.push(Change { index, previous });
     }
 
+    /// Forgets the decisions on a photo: they cannot be undone anymore.
+    pub fn forget(&mut self, index: usize) {
+        self.verdicts[index] = None;
+        self.history.retain(|change| change.index != index);
+    }
+
+    /// Removes photos, listed in increasing order, along with their decisions.
+    ///
+    /// The current photo stays the same, or becomes the next one left.
+    pub fn remove(&mut self, removed: &[usize]) {
+        let new_index = |index: usize| index - removed.partition_point(|&other| other < index);
+        let is_removed = |index: usize| removed.binary_search(&index).is_ok();
+        self.history.retain(|change| !is_removed(change.index));
+        for change in &mut self.history {
+            change.index = new_index(change.index);
+        }
+        let mut index = 0;
+        self.verdicts.retain(|_| {
+            index += 1;
+            !is_removed(index - 1)
+        });
+        self.position = new_index(self.position).min(self.verdicts.len().saturating_sub(1));
+    }
+
     /// Reverts the last decision and returns to its photo.
     ///
     /// Returns `false` if there is nothing to undo.
@@ -212,6 +236,35 @@ mod tests {
         assert!(triage.undo());
         assert_eq!(triage.decision(0), Some(Decision::Keep));
         assert!(triage.undo());
+        assert_eq!(triage.decision(0), None);
+        assert!(!triage.undo());
+    }
+
+    #[test]
+    fn removed_photos_leave_the_others_as_they_were() {
+        let mut triage = Triage::new(5);
+        triage.decide(1, verdict(Decision::Reject, 1));
+        triage.decide(2, verdict(Decision::Keep, 1));
+        triage.decide(4, verdict(Decision::Reject, 1));
+        triage.go_to(3);
+        triage.remove(&[1, 4]);
+        assert_eq!(triage.position(), 2);
+        assert_eq!(triage.decision(1), Some(Decision::Keep));
+        assert_eq!(triage.counts().undecided, 2);
+        assert!(triage.undo());
+        assert_eq!(triage.position(), 1);
+        assert_eq!(triage.counts().undecided, 3);
+        assert!(!triage.undo());
+        triage.remove(&[0, 1, 2]);
+        assert_eq!(triage.counts(), Counts::default());
+    }
+
+    #[test]
+    fn forgotten_decisions_cannot_be_undone() {
+        let mut triage = Triage::new(2);
+        triage.decide(0, verdict(Decision::Keep, 1));
+        triage.decide(0, verdict(Decision::Reject, 1));
+        triage.forget(0);
         assert_eq!(triage.decision(0), None);
         assert!(!triage.undo());
     }

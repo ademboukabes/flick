@@ -6,6 +6,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use crate::disposal::{Failure, Outcome, Rejected};
 use crate::journal::{Entry, Journal};
 use crate::photo_list::{OpenError, PhotoList};
 use crate::stamp::Stamp;
@@ -151,6 +152,46 @@ impl Session {
             self.save(self.triage.position(), Journal::undo);
         }
         undone
+    }
+
+    /// Lists the rejected photos, as they were when the user rejected them.
+    #[must_use]
+    pub fn rejected(&self) -> Vec<Rejected> {
+        self.triage
+            .rejected()
+            .map(|index| Rejected {
+                path: self.paths[index].clone(),
+                stamp: self.triage.verdict(index).and_then(|verdict| verdict.stamp),
+            })
+            .collect()
+    }
+
+    /// Takes into account what happened to rejected photos.
+    ///
+    /// Photos that are gone leave the session, which may end up empty. Those that
+    /// changed need a new decision, and the others stay rejected.
+    pub fn settle(&mut self, outcomes: &[Outcome]) {
+        let outcomes: HashMap<&Path, _> = outcomes
+            .iter()
+            .map(|(photo, result)| (photo.path.as_path(), result))
+            .collect();
+        let mut gone = Vec::new();
+        for index in 0..self.paths.len() {
+            match outcomes.get(self.paths[index].as_path()) {
+                Some(Ok(()) | Err(Failure::Missing)) => gone.push(index),
+                Some(Err(Failure::Changed)) => self.triage.forget(index),
+                _ => continue,
+            }
+            self.save(index, Journal::forget);
+        }
+        self.triage.remove(&gone);
+        self.paths = self
+            .paths
+            .iter()
+            .enumerate()
+            .filter(|(index, _)| gone.binary_search(index).is_err())
+            .map(|(_, path)| path.clone())
+            .collect();
     }
 
     fn record(&mut self, index: usize, verdict: Verdict) {
@@ -299,6 +340,37 @@ mod tests {
         assert_eq!(resumed.triage().position(), 1);
         assert!(session.undo());
         assert_eq!(decisions(&fixture.open()), [Some(Decision::Reject), None]);
+    }
+
+    #[test]
+    fn settling_keeps_only_the_photos_left_and_their_decisions() {
+        let fixture = Fixture::new(5);
+        let mut session = fixture.open();
+        decide(&mut session, Decision::Keep);
+        for _ in 0..4 {
+            decide(&mut session, Decision::Reject);
+        }
+        let results = [
+            Ok(()),
+            Err(Failure::Changed),
+            Err(Failure::NoRecycleBin),
+            Err(Failure::Missing),
+        ];
+        let rejected = session.rejected();
+        fs::remove_file(&rejected[0].path).unwrap();
+        fs::remove_file(&rejected[3].path).unwrap();
+        let outcomes: Vec<_> = rejected.iter().cloned().zip(results).collect();
+        session.settle(&outcomes);
+
+        let expected = [Some(Decision::Keep), None, Some(Decision::Reject)];
+        assert_eq!(decisions(&session), expected);
+        assert_eq!(session.rejected(), rejected[2..3]);
+        // A photo restored from the Recycle Bin comes back without a decision.
+        fs::write(&rejected[0].path, [0; 10]).unwrap();
+        let resumed = fixture.open();
+        let expected = [Some(Decision::Keep), None, None, Some(Decision::Reject)];
+        assert_eq!(decisions(&resumed), expected);
+        assert_eq!(resumed.notice(), None);
     }
 
     #[test]
