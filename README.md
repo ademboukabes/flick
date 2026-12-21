@@ -1,12 +1,29 @@
+<div align="center">
+
+<img src="assets/logo.svg" width="112" alt="">
+
 # Flick
 
-Sort hundreds of photos in minutes, without touching the mouse.
+**Sort hundreds of photos in minutes, without touching the mouse.**
 
-Flick is a free, native Windows app that opens the photos already on your PC.
-No account, no network, no telemetry.
+[![CI](https://github.com/ademboukabes/flick/actions/workflows/ci.yml/badge.svg)](https://github.com/ademboukabes/flick/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-> **Status: prototype.** Flick opens JPEG files and lets you keep or reject them.
-> It never modifies, moves or deletes a photo, and decisions are lost when it closes.
+<img src="assets/demo.gif" width="720" alt="Sorting six photos in Flick with the keyboard">
+
+</div>
+
+Back from a trip with 500 photos? Open the folder, press `Space` to keep a photo
+or `X` to reject it. The next one is already there.
+
+- **Fast.** Nearby photos are decoded before you ask for them.
+- **Safe.** Flick never modifies, moves or deletes a photo.
+- **Private.** No account, no network, no telemetry.
+- **Native.** A single Rust executable, without a browser inside.
+
+> [!NOTE]
+> Flick is a **prototype for Windows**. It opens JPEG files only, and decisions are
+> lost when it closes. See the [roadmap](#roadmap).
 
 ## Usage
 
@@ -54,7 +71,8 @@ cargo run --release --example measure -- photos
 | Next photo, not preloaded | 200 ms |
 
 Targets are for a 4-core Windows 11 PC with 8 GB of memory, an SSD and a 1080p
-screen, with 12-megapixel photos.
+screen, with 12-megapixel photos. They have not been measured on that PC yet. On an
+Apple M4, a preloaded photo appears in 18 ms (95th percentile).
 
 ## Code map
 
@@ -66,6 +84,15 @@ screen, with 12-megapixel photos.
 | `preload` | Decodes nearby photos on background threads |
 | `triage` | Tracks position, decisions and undo |
 | `app` | Window, keyboard and drawing |
+
+## Roadmap
+
+- [x] **Prototype:** JPEG, navigation, keep, reject and undo
+- [ ] **1.0:** PNG, WebP and HEIC, zoom, a final review, sending rejected photos to
+  the Recycle Bin after confirmation, resuming a session, English and French
+- [ ] **1.1:** side-by-side comparison, near-duplicates, RAW + JPEG pairs, Live Photos
+
+Editing, cloud storage, albums and face recognition are out of scope.
 
 ## License
 
