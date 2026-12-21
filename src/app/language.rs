@@ -24,6 +24,7 @@ pub(super) struct Texts {
     pub(super) key_escape: &'static str,
     pub(super) key_delete: &'static str,
 
+    pub(super) cannot_start: &'static str,
     pub(super) welcome: &'static str,
     pub(super) welcome_detail: &'static str,
     pub(super) drop_hint: &'static str,
@@ -61,6 +62,7 @@ const ENGLISH: Texts = Texts {
     key_escape: "Esc",
     key_delete: "Del",
 
+    cannot_start: "Flick cannot open its window. Updating your graphics driver may help.",
     welcome: "Sort your photos in minutes",
     welcome_detail: "Keep or reject each photo with one key. Nothing is deleted without asking you.",
     drop_hint: "or drop a photo or a folder here",
@@ -98,6 +100,7 @@ const FRENCH: Texts = Texts {
     key_escape: "Échap",
     key_delete: "Suppr",
 
+    cannot_start: "Flick ne peut pas ouvrir sa fenêtre. Mettre à jour le pilote graphique peut aider.",
     welcome: "Triez vos photos en quelques minutes",
     welcome_detail: "Gardez ou écartez chaque photo d’une touche. Rien n’est supprimé sans vous demander.",
     drop_hint: "ou déposez une photo ou un dossier ici",

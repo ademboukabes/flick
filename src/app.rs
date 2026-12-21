@@ -39,13 +39,23 @@ pub fn run(path: Option<&Path>) -> eframe::Result {
     let ctx = Context::default();
     let data_dir = dirs::data_local_dir().map(|dir| dir.join("Flick"));
     // Creating the app first decodes the photo while the window opens.
-    let app = FlickApp::new(ctx.clone(), path, data_dir, Language::of_system());
-    eframe::run_native_ext(
+    let language = Language::of_system();
+    let app = FlickApp::new(ctx.clone(), path, data_dir, language);
+    let result = eframe::run_native_ext(
         "Flick",
         native_options(),
         Some(ctx),
         Box::new(|_| Ok(Box::new(app))),
-    )
+    );
+    if let Err(error) = &result {
+        // Without a console, Flick would seem to do nothing at all.
+        rfd::MessageDialog::new()
+            .set_level(rfd::MessageLevel::Error)
+            .set_title("Flick")
+            .set_description(format!("{}\n\n{error}", language.texts().cannot_start))
+            .show();
+    }
+    result
 }
 
 /// Returns the window settings used by Flick.
