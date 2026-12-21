@@ -4,6 +4,7 @@
 //!
 //! Times run from the key press to the start of the frame that follows the one
 //! showing the photo, so they include decoding, upload, drawing and vsync.
+//! Nothing is saved: a session in progress in that folder is left alone.
 //! The window stays on top, because systems stop drawing hidden windows.
 
 use std::error::Error;
@@ -26,7 +27,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     }
 
     let ctx = Context::default();
-    let app = FlickApp::new(ctx.clone(), Some(&folder));
+    let app = FlickApp::new(ctx.clone(), Some(&folder), None);
     let measure = Measure {
         app,
         photos,

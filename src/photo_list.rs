@@ -30,17 +30,17 @@ pub enum OpenError {
     Empty(PathBuf),
 }
 
-/// Photos of one folder, never empty, with the one to show first.
+/// Photos of one folder, never empty, with the one that was opened.
 #[derive(Debug, Clone)]
 pub struct PhotoList {
     paths: Arc<[PathBuf]>,
-    start: usize,
+    opened: Option<usize>,
 }
 
 impl PhotoList {
     /// Opens a folder, or the folder around a photo.
     ///
-    /// Subfolders are ignored. Opening a photo makes it the starting point.
+    /// Subfolders are ignored.
     ///
     /// # Errors
     ///
@@ -60,19 +60,19 @@ impl PhotoList {
             }
             return Ok(Self {
                 paths: paths.into(),
-                start: 0,
+                opened: None,
             });
         }
 
         let folder = path.parent().unwrap_or(&path);
         let paths = photos_in(folder).map_err(unreadable)?;
-        let start = paths
+        let opened = paths
             .iter()
             .position(|photo| same_file_name(photo, &path))
             .ok_or(OpenError::Unsupported(path))?;
         Ok(Self {
             paths: paths.into(),
-            start,
+            opened: Some(opened),
         })
     }
 
@@ -82,10 +82,10 @@ impl PhotoList {
         &self.paths
     }
 
-    /// Returns the index of the photo to show first.
+    /// Returns the index of the photo that was opened, if it was not a folder.
     #[must_use]
-    pub fn start(&self) -> usize {
-        self.start
+    pub fn opened(&self) -> Option<usize> {
+        self.opened
     }
 }
 
@@ -214,10 +214,10 @@ mod tests {
     }
 
     #[test]
-    fn opening_a_photo_starts_from_it() {
+    fn opening_a_photo_lists_its_folder() {
         let folder = folder_with(&["a.jpg", "b.jpg", "c.jpg"]);
         let list = PhotoList::open(&folder.path().join("b.jpg")).unwrap();
-        assert_eq!(list.start(), 1);
+        assert_eq!(list.opened(), Some(1));
         assert_eq!(list.paths().len(), 3);
     }
 

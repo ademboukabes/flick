@@ -11,6 +11,7 @@ categories = ["multimedia::images"]
 publish = false
 
 [dependencies]
+dirs = "7.0"
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow"] }
 fast_image_resize = "6.2"
 heic-rs = "0.1"

@@ -7,6 +7,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use crate::decode::{DecodeError, DecodedPhoto, decode_photo};
+use crate::stamp::Stamp;
 
 /// Photos decoded ahead of the current one.
 const AHEAD: usize = 3;
@@ -33,6 +34,8 @@ pub struct Job {
 pub struct Loaded {
     /// The job that was run.
     pub job: Job,
+    /// The file as it was just before decoding.
+    pub stamp: Option<Stamp>,
     /// The photo, or why it cannot be shown.
     pub photo: Result<DecodedPhoto, DecodeError>,
 }
@@ -115,7 +118,10 @@ impl Shared {
 
     fn work(&self) {
         while let Some(job) = self.next_job() {
-            let encoded = fs::read(&self.paths[job.index]);
+            let path = &self.paths[job.index];
+            // Taken first, so that a change while reading is noticed later.
+            let stamp = Stamp::of(path);
+            let encoded = fs::read(path);
             // The user may have moved on during a slow read.
             if !self.keep_running(job) {
                 continue;
@@ -123,7 +129,7 @@ impl Shared {
             let photo = encoded
                 .map_err(DecodeError::from)
                 .and_then(|encoded| decode_photo(&encoded, job.bounds));
-            self.finish(Loaded { job, photo });
+            self.finish(Loaded { job, stamp, photo });
             (self.notify)();
         }
     }

@@ -1,5 +1,7 @@
 //! Tracks the current photo and what the user decided for each one.
 
+use crate::stamp::Stamp;
+
 /// What the user wants to do with a photo.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
@@ -7,6 +9,15 @@ pub enum Decision {
     Keep,
     /// Set the photo aside.
     Reject,
+}
+
+/// A decision, and the version of the file it was made on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Verdict {
+    /// What to do with the photo.
+    pub decision: Decision,
+    /// The file as the user saw it, if the system could describe it.
+    pub stamp: Option<Stamp>,
 }
 
 /// Number of photos in each state.
@@ -23,29 +34,29 @@ pub struct Counts {
 #[derive(Debug)]
 struct Change {
     index: usize,
-    previous: Option<Decision>,
+    previous: Option<Verdict>,
 }
 
-/// A sorting session, with unlimited undo.
+/// Decisions on the photos of a folder, with unlimited undo.
 #[derive(Debug)]
 pub struct Triage {
-    decisions: Vec<Option<Decision>>,
+    verdicts: Vec<Option<Verdict>>,
     position: usize,
     history: Vec<Change>,
 }
 
 impl Triage {
-    /// Starts a session at `position`.
+    /// Starts on the first of `len` photos, without any decision.
     ///
     /// # Panics
     ///
-    /// Panics if `position` is not the index of one of the `len` photos.
+    /// Panics if `len` is zero.
     #[must_use]
-    pub fn new(len: usize, position: usize) -> Self {
-        assert!(position < len, "position {position} out of {len} photos");
+    pub fn new(len: usize) -> Self {
+        assert!(len > 0, "there must be a photo to sort");
         Self {
-            decisions: vec![None; len],
-            position,
+            verdicts: vec![None; len],
+            position: 0,
             history: Vec::new(),
         }
     }
@@ -56,30 +67,65 @@ impl Triage {
         self.position
     }
 
-    /// Returns the decision for the current photo.
+    /// Returns the verdict on a photo.
     #[must_use]
-    pub fn current(&self) -> Option<Decision> {
-        self.decisions[self.position]
+    pub fn verdict(&self, index: usize) -> Option<Verdict> {
+        self.verdicts[index]
+    }
+
+    /// Returns the decision on a photo.
+    #[must_use]
+    pub fn decision(&self, index: usize) -> Option<Decision> {
+        self.verdict(index).map(|verdict| verdict.decision)
     }
 
     /// Counts the photos in each state.
     #[must_use]
     pub fn counts(&self) -> Counts {
-        self.decisions
-            .iter()
-            .fold(Counts::default(), |mut counts, decision| {
-                match decision {
-                    Some(Decision::Keep) => counts.kept += 1,
-                    Some(Decision::Reject) => counts.rejected += 1,
-                    None => counts.undecided += 1,
-                }
-                counts
-            })
+        let mut counts = Counts::default();
+        for verdict in &self.verdicts {
+            match verdict.map(|verdict| verdict.decision) {
+                Some(Decision::Keep) => counts.kept += 1,
+                Some(Decision::Reject) => counts.rejected += 1,
+                None => counts.undecided += 1,
+            }
+        }
+        counts
+    }
+
+    /// Lists the rejected photos in display order.
+    pub fn rejected(&self) -> impl Iterator<Item = usize> {
+        (0..self.verdicts.len()).filter(|&index| self.decision(index) == Some(Decision::Reject))
+    }
+
+    /// Returns the total size of the rejected photos, in bytes.
+    #[must_use]
+    pub fn rejected_size(&self) -> u64 {
+        self.rejected()
+            .filter_map(|index| self.verdict(index)?.stamp)
+            .map(|stamp| stamp.size)
+            .sum()
+    }
+
+    /// Moves to a photo, or to the last one if `index` is too large.
+    pub fn go_to(&mut self, index: usize) {
+        self.position = index.min(self.verdicts.len() - 1);
     }
 
     /// Moves to the next photo, or stays on the last one.
     pub fn go_next(&mut self) {
-        self.position = (self.position + 1).min(self.decisions.len() - 1);
+        self.go_to(self.position + 1);
+    }
+
+    /// Moves to the first undecided photo from `index` on, then from the start.
+    ///
+    /// Moves to `index` when every photo has a decision.
+    pub fn go_to_undecided(&mut self, index: usize) {
+        let undecided = |index: &usize| self.verdicts[*index].is_none();
+        let found = (index..self.verdicts.len())
+            .find(undecided)
+            .or_else(|| (0..self.verdicts.len()).find(undecided));
+        self.go_to(found.unwrap_or(index));
     }
 
     /// Moves to the previous photo, or stays on the first one.
@@ -87,22 +133,22 @@ impl Triage {
         self.position = self.position.saturating_sub(1);
     }
 
-    /// Records a decision for the current photo, then moves to the next one.
-    pub fn decide(&mut self, decision: Decision) {
-        let previous = self.decisions[self.position].replace(decision);
-        self.history.push(Change {
-            index: self.position,
-            previous,
-        });
-        self.go_next();
+    /// Records a verdict on a photo, without moving.
+    pub fn decide(&mut self, index: usize, verdict: Verdict) {
+        let previous = self.verdicts[index].replace(verdict);
+        self.history.push(Change { index, previous });
     }
 
     /// Reverts the last decision and returns to its photo.
-    pub fn undo(&mut self) {
-        if let Some(Change { index, previous }) = self.history.pop() {
-            self.decisions[index] = previous;
-            self.position = index;
-        }
+    ///
+    /// Returns `false` if there is nothing to undo.
+    pub fn undo(&mut self) -> bool {
+        let Some(Change { index, previous }) = self.history.pop() else {
+            return false;
+        };
+        self.verdicts[index] = previous;
+        self.position = index;
+        true
     }
 }
 
@@ -110,59 +156,77 @@ impl Triage {
 mod tests {
     use super::*;
 
+    fn verdict(decision: Decision, size: u64) -> Verdict {
+        let stamp = Some(Stamp { size, modified: 0 });
+        Verdict { decision, stamp }
+    }
+
     #[test]
     fn navigation_stops_at_both_ends() {
-        let mut triage = Triage::new(2, 0);
+        let mut triage = Triage::new(2);
         triage.go_previous();
         assert_eq!(triage.position(), 0);
         triage.go_next();
         triage.go_next();
         assert_eq!(triage.position(), 1);
-        assert_eq!(triage.counts().undecided, 2);
+        triage.go_to(99);
+        assert_eq!(triage.position(), 1);
     }
 
     #[test]
-    fn deciding_moves_to_the_next_photo() {
-        let mut triage = Triage::new(3, 0);
-        triage.decide(Decision::Keep);
-        triage.decide(Decision::Reject);
+    fn undecided_photos_are_found_ahead_first() {
+        let mut triage = Triage::new(4);
+        triage.decide(1, verdict(Decision::Keep, 1));
+        triage.go_to_undecided(1);
         assert_eq!(triage.position(), 2);
+        triage.decide(2, verdict(Decision::Keep, 1));
+        triage.decide(3, verdict(Decision::Keep, 1));
+        triage.go_to_undecided(1);
+        assert_eq!(triage.position(), 0);
+        triage.decide(0, verdict(Decision::Keep, 1));
+        triage.go_to_undecided(4);
+        assert_eq!(triage.position(), 3);
+    }
+
+    #[test]
+    fn counts_and_size_follow_decisions() {
+        let mut triage = Triage::new(4);
+        triage.decide(0, verdict(Decision::Keep, 1));
+        triage.decide(1, verdict(Decision::Reject, 20));
+        triage.decide(3, verdict(Decision::Reject, 300));
         let expected = Counts {
             kept: 1,
-            rejected: 1,
+            rejected: 2,
             undecided: 1,
         };
         assert_eq!(triage.counts(), expected);
+        assert_eq!(triage.rejected().collect::<Vec<_>>(), [1, 3]);
+        assert_eq!(triage.rejected_size(), 320);
     }
 
     #[test]
     fn undo_restores_the_previous_decision() {
-        let mut triage = Triage::new(1, 0);
-        triage.decide(Decision::Keep);
-        triage.decide(Decision::Reject);
-        triage.undo();
-        assert_eq!(triage.current(), Some(Decision::Keep));
-        triage.undo();
-        assert_eq!(triage.current(), None);
+        let mut triage = Triage::new(1);
+        triage.decide(0, verdict(Decision::Keep, 1));
+        triage.decide(0, verdict(Decision::Reject, 1));
+        assert!(triage.undo());
+        assert_eq!(triage.decision(0), Some(Decision::Keep));
+        assert!(triage.undo());
+        assert_eq!(triage.decision(0), None);
+        assert!(!triage.undo());
     }
 
     #[test]
     fn a_hundred_decisions_can_be_undone() {
-        let mut triage = Triage::new(100, 0);
+        let mut triage = Triage::new(100);
         for index in 0..100 {
-            triage.decide(if index % 3 == 0 {
-                Decision::Reject
-            } else {
-                Decision::Keep
-            });
+            triage.decide(index, verdict(Decision::Reject, 1));
         }
         assert_eq!(triage.counts().undecided, 0);
         for _ in 0..100 {
-            triage.undo();
+            assert!(triage.undo());
         }
         assert_eq!(triage.counts().undecided, 100);
-        assert_eq!(triage.position(), 0);
-        triage.undo();
         assert_eq!(triage.position(), 0);
     }
 }
