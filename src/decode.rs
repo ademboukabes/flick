@@ -1,5 +1,6 @@
 //! Decodes photos at the size they are displayed.
 
+mod heic;
 mod jpeg;
 mod png;
 mod webp;
@@ -33,6 +34,9 @@ pub enum DecodeError {
     /// The file is not a valid still WebP.
     #[error("damaged, animated or unsupported WebP")]
     WebP,
+    /// The file is not a valid HEIC.
+    #[error("damaged or unsupported HEIC")]
+    Heic(#[from] heic_rs::Error),
     /// The decoded photo has an unusable size.
     #[error("unusable photo size")]
     Buffer(#[from] ImageBufferError),
@@ -58,6 +62,7 @@ enum Format {
     Jpeg,
     Png,
     WebP,
+    Heic,
 }
 
 /// Pixels as a decoder returns them, before the photo is turned upright.
@@ -86,12 +91,17 @@ enum Layout {
 /// Fails if `encoded` is damaged or not in a supported format.
 pub fn decode_photo(encoded: &[u8], bounds: [usize; 2]) -> Result<DecodedPhoto, DecodeError> {
     let format = Format::detect(encoded).ok_or(DecodeError::UnknownFormat)?;
-    let orientation = Orientation::of_photo(encoded);
+    let orientation = match format {
+        Format::Jpeg | Format::Png | Format::WebP => Orientation::of_photo(encoded),
+        // Its decoder already turns the photo: the EXIF value would do it twice.
+        Format::Heic => Orientation::default(),
+    };
     let bounds = orientation.apply_to_size(bounds);
     let raster = match format {
         Format::Jpeg => jpeg::decode(encoded, bounds)?,
         Format::Png => png::decode(encoded)?,
         Format::WebP => webp::decode(encoded)?,
+        Format::Heic => heic::decode(encoded)?,
     };
 
     let full_size = raster.full_size;
@@ -126,6 +136,7 @@ impl Format {
                 b'P',
                 ..,
             ] => Some(Self::WebP),
+            [_, _, _, _, b'f', b't', b'y', b'p', ..] => Some(Self::Heic),
             _ => None,
         }
     }
@@ -280,6 +291,7 @@ mod tests {
         assert!(decode_photo(b"definitely not a jpeg", LARGE).is_err());
         assert!(decode_photo(&red_blue_jpeg(64, 64)[..20], LARGE).is_err());
         assert!(decode_photo(b"RIFF\0\0\0\0WEBPdamaged", LARGE).is_err());
+        assert!(decode_photo(b"\0\0\0\x18ftypheicdamaged", LARGE).is_err());
         assert!(decode_photo(b"\x89PNG\r\n\x1A\ndamaged", LARGE).is_err());
     }
 
@@ -325,5 +337,17 @@ mod tests {
         assert_eq!(photo.full_size, [400, 300]);
         assert!(is_red(photo.image[(10, 40)]));
         assert!(!is_red(photo.image[(90, 40)]));
+    }
+
+    #[test]
+    fn heic_photos_are_turned_upright_only_once() {
+        // Encoded by macOS from a 128x64 photo, red on the left, with orientation 6
+        // stored both in the container and in the EXIF metadata.
+        let heic = include_bytes!("../tests/fixtures/rotated.heic");
+        assert_ne!(Orientation::of_photo(heic), Orientation::default());
+        let photo = decode_photo(heic, LARGE).unwrap();
+        assert_eq!(photo.full_size, [64, 128]);
+        assert!(is_red(photo.image[(32, 10)]));
+        assert!(!is_red(photo.image[(32, 118)]));
     }
 }
