@@ -14,6 +14,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           mkdir -p kit/photos kit/mesa
+          command -v convert > /dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq imagemagick > /dev/null)
           gh run download "$(cat uitest/run-id)" -n flick-windows-x64 -D kit
           (cd kit && sha256sum -c <(tr -d '\r' < SHA256SUMS.txt))
           curl -sSfLo mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z
@@ -23,7 +24,7 @@ jobs:
           get IMG_1.jpg 'Clouds_mirrored_in_a_mountain_lake_(Unsplash).jpg'
           n=2; for k in 11 12 15 16; do get IMG_$n.jpg "209Askal_drinking_water_in_Bulacan_and_Sitting_cats_$k.jpg"; n=$((n+1)); done
           get IMG_6.jpg 'Kayak_on_a_mountain_lake_(Unsplash).jpg'
-          cp uitest/chat.heic "kit/photos/IMG_7 été.heic"; cp uitest/kayak.webp kit/photos/IMG_8.webp; cp uitest/lac.png kit/photos/IMG_9.png
+          cp uitest/chat.heic "kit/photos/IMG_7 été.heic"; convert kit/photos/IMG_6.jpg -resize 1600x -quality 80 kit/photos/IMG_8.webp; cp uitest/lac.png kit/photos/IMG_9.png
           cp uitest/ui.ps1 kit; ls -lR kit
       - uses: actions/upload-artifact@v7
         with: { name: kit, path: kit, retention-days: 2 }
