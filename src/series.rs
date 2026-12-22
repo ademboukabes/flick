@@ -95,7 +95,8 @@ pub struct Series {
 }
 
 impl Series {
-    /// Gathers the photos around `position` that look like it.
+    /// Gathers the photos around `position` that look like it, or like their neighbor in
+    /// the series: a subject that moves changes little by little.
     ///
     /// `looks` has the photos seen so far, with `None` for the unreadable ones. Photos
     /// for which `is_skipped` is true are ignored, without ending the series.
@@ -121,12 +122,16 @@ impl Series {
         let before: &mut dyn Iterator<Item = usize> = &mut (0..position).rev();
         let after: &mut dyn Iterator<Item = usize> = &mut (position + 1..len);
         for side in [before, after] {
+            let mut neighbor = current;
             for index in side.filter(|&index| !is_skipped(index)) {
                 if series.members.len() == MAX_SERIES {
                     break;
                 }
                 match looks.get(&index) {
-                    Some(Some(look)) if look.is_similar(current) => series.members.push(index),
+                    Some(Some(look)) if look.is_similar(current) || look.is_similar(neighbor) => {
+                        series.members.push(index);
+                        neighbor = *look;
+                    }
                     Some(_) => break,
                     None => {
                         series.unknown.push(index);
@@ -229,6 +234,21 @@ mod tests {
         // Ignoring the photo in between joins both sides.
         let series = Series::around(3, 7, &looks, |index| index == 5);
         assert_eq!(series.members, [2, 3, 4, 6]);
+    }
+
+    #[test]
+    fn a_series_follows_a_subject_that_moves() {
+        let looks = [0, 20, 40, 60].map(|changes| Look {
+            gradients: (1 << changes) - 1,
+            is_portrait: false,
+            taken: None,
+        });
+        assert!(!looks[0].is_similar(looks[2]));
+        let looks = looks.map(Some).into_iter().enumerate().collect();
+        for position in 0..4 {
+            let series = Series::around(position, 4, &looks, |_| false);
+            assert_eq!(series.members, [0, 1, 2, 3]);
+        }
     }
 
     #[test]
