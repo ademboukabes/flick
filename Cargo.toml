@@ -29,6 +29,11 @@ trash = "5.4.2"
 turbojpeg = { version = "1.6", default-features = false, features = ["cmake", "require-simd"] }
 webp = { version = "0.3", default-features = false }
 
+# Draws with DirectX when OpenGL is missing, such as in a virtual machine.
+[target.'cfg(windows)'.dependencies]
+eframe = { version = "0.38", default-features = false, features = ["wgpu_no_default_features"] }
+wgpu = { version = "30", default-features = false, features = ["dx12"] }
+
 [dev-dependencies]
 tempfile = "3.27"
 

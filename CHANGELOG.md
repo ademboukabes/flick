@@ -17,3 +17,4 @@ This file lists what changes for users. It follows
 - A folder for rejected photos on drives without a Recycle Bin.
 - English and French, following the language of the system.
 - An installer that needs no administrator rights, and a portable version.
+- Drawing with DirectX where OpenGL is missing, such as in virtual machines.
