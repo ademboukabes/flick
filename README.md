@@ -27,9 +27,9 @@ Back from a trip with 500 photos, and ten of the same cat? Open the folder and p
 Flick is a single Rust executable of a few megabytes, without a browser inside.
 
 > [!NOTE]
-> Flick is **young**. Automated tests check the installer and the Recycle Bin on Windows,
-> but nobody has used it on a real PC yet: try it on a copy of your photos first. See
-> the [roadmap](#roadmap).
+> Flick is **young**. It was tested from the installer to the Recycle Bin on Windows 11 and
+> Windows Server virtual machines, but nobody has used it on a real PC yet: try it on a
+> copy of your photos first. See the [roadmap](#roadmap).
 
 ## Download
 
