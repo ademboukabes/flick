@@ -91,6 +91,8 @@ section { padding-block: 4rem 0; }
 h2 { margin: 0 0 1.25rem; font-size: 1.9rem; letter-spacing: -.02em; line-height: 1.15; }
 .columns { display: grid; gap: 2rem 3rem; }
 @media (min-width: 48rem) { .columns { grid-template-columns: repeat(3, 1fr); } }
+.compare-text { max-width: 44rem; margin: 0 0 1.5rem; color: var(--muted); }
+.compare { display: block; width: 100%; height: auto; border: 1px solid #2b2b2b; border-radius: .75rem; }
 h3 { margin: 0 0 .35rem; font-size: 1.125rem; }
 .columns p, .notes { margin: 0; color: var(--muted); }
 .notes { max-width: 44rem; }
