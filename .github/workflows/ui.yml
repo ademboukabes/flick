@@ -13,16 +13,17 @@ jobs:
         include:
           - { os: windows-latest, graphics: opengl }
           - { os: windows-11-arm, graphics: none }
+          - { os: windows-2022, graphics: none }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v7
         with: { name: kit, path: kit, run-id: 51160300548, github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@v7
-        with: { name: flick-windows-x64, path: kit, run-id: 51164429935, github-token: "${{ github.token }}" }
+        with: { name: flick-windows-x64, path: kit, run-id: 51174122821, github-token: "${{ github.token }}" }
       - uses: actions/checkout@v7
         with: { path: src }
-      - run: ./src/uitest/long.ps1 -Graphics ${{ matrix.graphics }}
+      - run: ./src/uitest/ui.ps1 -Graphics ${{ matrix.graphics }}
         shell: pwsh
       - if: always()
         uses: actions/upload-artifact@v7
