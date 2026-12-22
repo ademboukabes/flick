@@ -11,7 +11,9 @@ use eframe::egui::{
 
 use super::zoom::Zoom;
 use crate::decode::{DecodeError, DecodedPhoto};
+use crate::info::Info;
 use crate::preload::{Job, Loaded, Preloader};
+use crate::series::Look;
 use crate::stamp::Stamp;
 
 /// Textures of the photos near the current one.
@@ -26,6 +28,10 @@ pub(super) struct Picture {
     pub(super) stamp: Option<Stamp>,
     /// The photo, or why it cannot be shown.
     pub(super) content: Result<Texture, DecodeError>,
+    /// What the photo looks like, if it can be shown.
+    pub(super) look: Option<Look>,
+    /// How the photo was taken.
+    pub(super) info: Info,
 }
 
 pub(super) struct Texture {
@@ -68,14 +74,16 @@ impl Pictures {
     /// Keeps exactly the `wanted` photos in memory, most urgent first.
     pub(super) fn update(&mut self, ui: &Ui, current: usize, wanted: &[usize], bounds: [usize; 2]) {
         self.loaded.retain(|index, _| wanted.contains(index));
-        for Loaded { job, stamp, photo } in self.request(current, wanted, bounds) {
-            if wanted.contains(&job.index) {
+        for loaded in self.request(current, wanted, bounds) {
+            if wanted.contains(&loaded.job.index) {
                 let picture = Picture {
-                    bounds: job.bounds,
-                    stamp,
-                    content: photo.map(|photo| Texture::upload(ui, photo)),
+                    bounds: loaded.job.bounds,
+                    stamp: loaded.stamp,
+                    content: loaded.photo.map(|photo| Texture::upload(ui, photo)),
+                    look: loaded.look,
+                    info: loaded.info,
                 };
-                self.loaded.insert(job.index, picture);
+                self.loaded.insert(loaded.job.index, picture);
             }
         }
     }

@@ -1,5 +1,7 @@
 //! Window and keyboard.
 
+mod comparison;
+mod details;
 mod language;
 mod pictures;
 mod removal;
@@ -224,6 +226,8 @@ impl FlickApp {
             ("X", texts.reject),
             ("Ctrl+Z", texts.undo),
             ("Z", texts.zoom),
+            ("C", texts.compare),
+            ("I", texts.details),
             ("F", texts.full_screen),
         ];
         let below = ui.max_rect().translate(vec2(0.0, 140.0));
@@ -242,12 +246,14 @@ impl FlickApp {
         for event in events {
             if let Event::Key {
                 key,
+                physical_key,
                 pressed: true,
                 repeat,
                 modifiers,
                 ..
             } = event
             {
+                let key = intended_key(key, physical_key);
                 wants_folder |= self.handle_key(ui, key, modifiers, repeat);
             }
         }
@@ -299,6 +305,14 @@ impl eframe::App for FlickApp {
     }
 }
 
+/// Recognizes number keys by their place: French keyboards need Shift to type digits.
+fn intended_key(key: Key, physical_key: Option<Key>) -> Key {
+    match physical_key {
+        Some(digit @ (Key::Num1 | Key::Num2 | Key::Num3 | Key::Num4)) => digit,
+        _ => key,
+    }
+}
+
 fn load_logo(ui: &Ui) -> TextureHandle {
     let icon = eframe::icon_data::from_png_bytes(ICON).unwrap_or_default();
     let size = [icon.width as usize, icon.height as usize];
@@ -325,6 +339,13 @@ fn pixels(length: f32) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn number_keys_work_on_french_keyboards() {
+        assert_eq!(intended_key(Key::Quote, Some(Key::Num4)), Key::Num4);
+        assert_eq!(intended_key(Key::Z, Some(Key::W)), Key::Z);
+        assert_eq!(intended_key(Key::Num1, None), Key::Num1);
+    }
 
     #[test]
     fn embedded_icon_is_valid() {

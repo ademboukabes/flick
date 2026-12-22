@@ -7,6 +7,8 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread;
 
 use crate::decode::{DecodeError, DecodedPhoto, decode_photo};
+use crate::info::Info;
+use crate::series::Look;
 use crate::stamp::Stamp;
 
 /// Photos decoded ahead of the current one.
@@ -38,6 +40,10 @@ pub struct Loaded {
     pub stamp: Option<Stamp>,
     /// The photo, or why it cannot be shown.
     pub photo: Result<DecodedPhoto, DecodeError>,
+    /// What the photo looks like, if it can be shown.
+    pub look: Option<Look>,
+    /// How the photo was taken.
+    pub info: Info,
 }
 
 /// Pool of decoding threads for one folder. Dropping it stops them.
@@ -126,10 +132,21 @@ impl Shared {
             if !self.keep_running(job) {
                 continue;
             }
+            let info = encoded.as_deref().map(Info::of_photo).unwrap_or_default();
             let photo = encoded
                 .map_err(DecodeError::from)
                 .and_then(|encoded| decode_photo(&encoded, job.bounds));
-            self.finish(Loaded { job, stamp, photo });
+            let look = photo
+                .as_ref()
+                .ok()
+                .map(|photo| Look::of(&photo.image, info.taken));
+            self.finish(Loaded {
+                job,
+                stamp,
+                photo,
+                look,
+                info,
+            });
             (self.notify)();
         }
     }

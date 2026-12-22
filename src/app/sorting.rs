@@ -1,9 +1,12 @@
 //! Screen showing one photo at a time.
 
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use eframe::egui::{Align2, Context, CursorIcon, Key, Modifiers, Painter, Rect, Ui, Vec2, vec2};
 
+use super::comparison::{Answer, Comparison};
+use super::details::draw_details;
 use super::language::Language;
 use super::pictures::{Pictures, Texture};
 use super::removal::Progress;
@@ -14,15 +17,26 @@ use super::widgets::{
 };
 use super::zoom::Zoom;
 use crate::preload::window;
+use crate::series::{Look, Series};
 use crate::session::{Notice, Session};
-use crate::triage::Decision;
+use crate::triage::{Decision, Verdict};
 
 /// Zoom for one point of mouse wheel: a notch is about 20%.
 const WHEEL_SPEED: f32 = 0.004;
 /// Part of the screen crossed by one press of Shift and an arrow.
-const KEYBOARD_STEP: f32 = 0.15;
-/// Space for the review button.
+pub(super) const KEYBOARD_STEP: f32 = 0.15;
+/// Space for the review button, then for the comparison one.
 const REVIEW_WIDTH: f32 = 140.0;
+const COMPARE_WIDTH: f32 = 130.0;
+
+/// Why similar photos are being looked for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Search {
+    /// The user asked to compare the current photo.
+    Asked,
+    /// The rest of a long series has to be compared with this photo, the best so far.
+    Against(usize),
+}
 
 pub(super) struct Sorting {
     ctx: Context,
@@ -40,6 +54,12 @@ pub(super) struct Sorting {
     wheel_target: Option<usize>,
     /// Size of the photo area in physical pixels.
     screen: Vec2,
+    /// What the photos decoded so far look like.
+    looks: HashMap<usize, Option<Look>>,
+    /// Set until all the similar photos are ready to be compared.
+    search: Option<Search>,
+    comparison: Option<Comparison>,
+    are_details_shown: bool,
     /// Open on top of the photo.
     review: Option<Review>,
 }
@@ -61,6 +81,10 @@ impl Sorting {
             zoom: None,
             wheel_target: None,
             screen: Vec2::ZERO,
+            looks: HashMap::new(),
+            search: None,
+            comparison: None,
+            are_details_shown: false,
             review: None,
         };
         // Nothing can be finished yet: this only starts the decoding.
@@ -84,6 +108,8 @@ impl Sorting {
         let command = modifiers.command;
         self.error = None;
         if key == Key::Z && command && !self.is_removing() {
+            self.comparison = None;
+            self.search = None;
             if self.session.undo()
                 && let Some(review) = &mut self.review
                 && !review.select(self.session.triage().position())
@@ -100,6 +126,15 @@ impl Sorting {
             }
             return true;
         }
+        if let Some(comparison) = &mut self.comparison {
+            let (is_used, answer) = comparison.handle_key(key, modifiers, repeat, &self.pictures);
+            if let Some(answer) = answer {
+                self.settle_comparison(answer);
+            }
+            return is_used;
+        }
+        // Any other action replaces the comparison about to open.
+        let search = self.search.take();
         match key {
             Key::ArrowRight if modifiers.shift => self.move_by(vec2(-1.0, 0.0)),
             Key::ArrowLeft if modifiers.shift => self.move_by(vec2(1.0, 0.0)),
@@ -110,8 +145,13 @@ impl Sorting {
             Key::ArrowLeft => self.session.go_previous(),
             Key::Space if !repeat => self.decide(Decision::Keep),
             Key::X if !repeat && !command => self.decide(Decision::Reject),
+            Key::C if !repeat && !command => self.search = Some(Search::Asked),
+            Key::I if !repeat => self.are_details_shown = !self.are_details_shown,
             Key::Enter if !repeat => self.open_review(),
-            _ => return false,
+            _ => {
+                self.search = search;
+                return false;
+            }
         }
         true
     }
@@ -125,13 +165,34 @@ impl Sorting {
             }
             return;
         }
-        let nearby = self.nearby();
-        self.pictures.update(ui, self.position(), &nearby, bounds);
+        let wanted = self.wanted();
+        self.pictures.update(ui, self.position(), &wanted, bounds);
+        for index in wanted {
+            if let Some(picture) = self.pictures.get(index) {
+                self.looks.insert(index, picture.look);
+            }
+        }
+        if let Some(search) = self.search {
+            self.gather(ui, search);
+        }
+        if let Some(comparison) = &mut self.comparison {
+            if let Some(answer) = comparison.show(ui, &self.session, &self.pictures) {
+                self.settle_comparison(answer);
+                ui.request_repaint();
+            }
+            return;
+        }
         let (photo_area, bar) = split_bar(ui.painter(), ui.max_rect());
         self.screen = photo_area.size() * ui.pixels_per_point();
         self.handle_pointer(ui, photo_area);
         self.load_details(ui);
         self.draw_photo(ui.painter(), photo_area);
+        if self.are_details_shown {
+            let name = self.session.paths()[self.position()].file_name();
+            let name = name.unwrap_or_default().to_string_lossy();
+            let picture = self.pictures.get(self.position());
+            draw_details(ui.painter(), photo_area, &name, picture, self.language);
+        }
         self.show_bar(ui, bar);
     }
 
@@ -150,6 +211,8 @@ impl Sorting {
         self.pictures = Pictures::new(&self.ctx, Arc::clone(self.session.paths()));
         self.details = None;
         self.zoom = None;
+        // Photos have moved in the list.
+        self.looks.clear();
     }
 
     fn position(&self) -> usize {
@@ -158,6 +221,108 @@ impl Sorting {
 
     fn nearby(&self) -> Vec<usize> {
         window(self.position(), self.session.paths().len()).collect()
+    }
+
+    /// Lists the photos to have in memory, most urgent first.
+    fn wanted(&self) -> Vec<usize> {
+        if let Some(comparison) = &self.comparison {
+            return comparison.members().to_vec();
+        }
+        let mut wanted = self.nearby();
+        if self.search.is_some() {
+            let Series { members, unknown } = self.series();
+            for index in members.into_iter().chain(unknown) {
+                if !wanted.contains(&index) {
+                    wanted.push(index);
+                }
+            }
+        }
+        wanted
+    }
+
+    /// Finds the photos similar to the current one, without those already rejected.
+    fn series(&self) -> Series {
+        let (triage, len) = (self.session.triage(), self.session.paths().len());
+        Series::around(self.position(), len, &self.looks, |index| {
+            triage.decision(index) == Some(Decision::Reject)
+        })
+    }
+
+    /// Returns the closest photo that can be compared, preferably after the current one.
+    fn neighbor(&self) -> Option<usize> {
+        let triage = self.session.triage();
+        self.nearby().into_iter().skip(1).find(|&index| {
+            let is_readable = self
+                .pictures
+                .get(index)
+                .is_none_or(|picture| picture.content.is_ok());
+            is_readable && triage.decision(index) != Some(Decision::Reject)
+        })
+    }
+
+    /// Opens the comparison once every similar photo is known and ready.
+    fn gather(&mut self, ui: &Ui, search: Search) {
+        let Series {
+            mut members,
+            unknown,
+        } = self.series();
+        if search == Search::Asked && members.len() == 1 {
+            // The user may see a likeness that Flick does not.
+            members.extend(self.neighbor());
+            members.sort_unstable();
+        }
+        let is_ready = members
+            .iter()
+            .all(|&index| self.pictures.get(index).is_some());
+        if !unknown.is_empty() || !is_ready {
+            // Photos just discovered are only asked for in the next frame.
+            ui.request_repaint();
+            return;
+        }
+        self.search = None;
+        let is_useful = match search {
+            Search::Asked => members.len() > 1,
+            Search::Against(best) => members.contains(&best),
+        };
+        if is_useful {
+            self.zoom = None;
+            self.comparison = Some(Comparison::new(&self.ctx, members, self.language));
+        } else if search == Search::Asked {
+            self.error = Some(self.language.texts().nothing_to_compare.to_owned());
+        }
+    }
+
+    fn settle_comparison(&mut self, answer: Answer) {
+        let Some(comparison) = self.comparison.take() else {
+            return;
+        };
+        let position = self.position();
+        let mut members = comparison.members().to_vec();
+        // Undoing returns to the first photo listed. False sorts first.
+        members.sort_by_key(|&index| index != position);
+        let verdicts: Vec<_> = members
+            .iter()
+            .filter_map(|&index| {
+                let decision = match answer {
+                    Answer::Best(best) if best == index => Decision::Keep,
+                    Answer::Best(_) => Decision::Reject,
+                    Answer::All(decision) => decision,
+                    Answer::Close => return None,
+                };
+                let stamp = self.pictures.get(index)?.stamp;
+                Some((index, Verdict { decision, stamp }))
+            })
+            .collect();
+        if verdicts.is_empty() {
+            return;
+        }
+        self.session.decide_together(&verdicts);
+        if self.session.triage().counts().undecided == 0 {
+            self.open_review();
+        } else if let Answer::Best(best) = answer {
+            let is_after_series = !members.contains(&self.position());
+            self.search = is_after_series.then_some(Search::Against(best));
+        }
     }
 
     /// Returns the current photo, unless it is not ready or cannot be shown.
@@ -309,14 +474,24 @@ impl Sorting {
         if let Some(zoom) = self.zoom() {
             counts = format!("{:.0} %   ·   {counts}", zoom.scale * 100.0);
         }
+        let can_compare = self.series().members.len() > 1;
         let right = bar.right_center() - vec2(MARGIN / 2.0, 0.0);
-        let before = right - vec2(REVIEW_WIDTH, 0.0);
-        let counts = draw_text(painter, before, Align2::RIGHT_CENTER, &counts, MUTED);
+        let buttons_width = REVIEW_WIDTH + if can_compare { COMPARE_WIDTH } else { 0.0 };
+        let before = right - vec2(buttons_width, 0.0);
+        // Drawing outside of the clip area only measures.
+        let nowhere = painter.with_clip_rect(Rect::NOTHING);
+        let measured = draw_text(&nowhere, before, Align2::RIGHT_CENTER, &counts, MUTED);
+        let has_room = measured.left() > state.right() + MARGIN;
+        if has_room {
+            draw_text(painter, before, Align2::RIGHT_CENTER, &counts, MUTED);
+        }
+        let end = if has_room { measured.left() } else { before.x };
         let middle = bar
             .with_min_x(state.right() + MARGIN)
-            .with_max_x(counts.left() - MARGIN);
+            .with_max_x(end - MARGIN);
 
         let notice = match (&self.error, self.session.notice()) {
+            _ if self.search == Some(Search::Asked) => Some(texts.preparing_comparison.to_owned()),
             (Some(error), _) => Some(error.clone()),
             (None, Some(Notice::NotSaved)) => Some(texts.not_saved.to_owned()),
             (None, Some(Notice::Changed(count))) => Some(language.changed(count)),
@@ -335,13 +510,27 @@ impl Sorting {
             draw_centered_keys(painter, middle, &keys);
         }
 
+        let compare = Button {
+            label: texts.compare,
+            key: "C",
+            is_main: true,
+        };
         let review = Button {
             label: texts.review,
             key: texts.key_enter,
             is_main: false,
         };
-        if show_buttons(ui, right, Align2::RIGHT_CENTER, SMALL, &[review]).is_some() {
-            self.open_review();
+        let buttons = if can_compare {
+            vec![compare, review]
+        } else {
+            vec![review]
+        };
+        if let Some(clicked) = show_buttons(ui, right, Align2::RIGHT_CENTER, SMALL, &buttons) {
+            if clicked + 1 == buttons.len() {
+                self.open_review();
+            } else {
+                self.search = Some(Search::Asked);
+            }
             ui.request_repaint();
         }
     }

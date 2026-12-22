@@ -4,6 +4,7 @@ use std::error::Error;
 
 use crate::decode::DecodeError;
 use crate::disposal::{Destination, FOLDER_NAME, Failure};
+use crate::info::Taken;
 use crate::photo_list::OpenError;
 use crate::triage::Counts;
 
@@ -35,11 +36,20 @@ pub(super) struct Texts {
     pub(super) undo: &'static str,
     pub(super) zoom: &'static str,
     pub(super) full_screen: &'static str,
+    pub(super) details: &'static str,
     pub(super) kept: &'static str,
     pub(super) rejected: &'static str,
     pub(super) undecided: &'static str,
     pub(super) not_saved: &'static str,
     pub(super) cannot_be_shown: &'static str,
+
+    pub(super) compare: &'static str,
+    pub(super) preparing_comparison: &'static str,
+    pub(super) nothing_to_compare: &'static str,
+    pub(super) choose_best: &'static str,
+    pub(super) keep_this: &'static str,
+    pub(super) keep_all: &'static str,
+    pub(super) reject_all: &'static str,
 
     pub(super) review: &'static str,
     pub(super) back_to_photos: &'static str,
@@ -73,11 +83,20 @@ const ENGLISH: Texts = Texts {
     undo: "Undo",
     zoom: "Zoom",
     full_screen: "Full screen",
+    details: "Details",
     kept: "Kept",
     rejected: "Rejected",
     undecided: "Undecided",
     not_saved: "Decisions are not being saved",
     cannot_be_shown: "This photo cannot be shown",
+
+    compare: "Compare",
+    preparing_comparison: "Looking for similar photos…",
+    nothing_to_compare: "No other photo to compare next to this one",
+    choose_best: "Choose the best one: the others will be rejected",
+    keep_this: "Keep this one",
+    keep_all: "Keep all",
+    reject_all: "Reject all",
 
     review: "Review",
     back_to_photos: "Back to photos",
@@ -111,11 +130,20 @@ const FRENCH: Texts = Texts {
     undo: "Annuler",
     zoom: "Zoom",
     full_screen: "Plein écran",
+    details: "Infos",
     kept: "Gardée",
     rejected: "Écartée",
     undecided: "À trier",
     not_saved: "Les décisions ne sont pas enregistrées",
     cannot_be_shown: "Impossible d’afficher cette photo",
+
+    compare: "Comparer",
+    preparing_comparison: "Recherche des photos semblables…",
+    nothing_to_compare: "Aucune autre photo à comparer à côté de celle-ci",
+    choose_best: "Choisissez la meilleure : les autres seront écartées",
+    keep_this: "Garder celle-ci",
+    keep_all: "Tout garder",
+    reject_all: "Tout écarter",
 
     review: "Bilan",
     back_to_photos: "Retour aux photos",
@@ -197,6 +225,34 @@ impl Language {
         }
         let tenths = bytes % scale * 10 / scale;
         format!("{}{separator}{tenths} {}", bytes / scale, units[unit])
+    }
+
+    /// Formats the size of a photo, such as `4032 × 3024 (12.2 MP)`.
+    pub(super) fn dimensions(self, width: f32, height: f32) -> String {
+        let megapixels = format!("{:.1}", width * height / 1e6);
+        match self {
+            Self::English => format!("{width} × {height} ({megapixels} MP)"),
+            Self::French => {
+                let megapixels = megapixels.replace('.', ",");
+                format!("{width} × {height} ({megapixels} Mpx)")
+            }
+        }
+    }
+
+    pub(super) fn taken(self, taken: Taken) -> String {
+        let Taken {
+            year,
+            month,
+            day,
+            hour,
+            minute,
+            second: _,
+        } = taken;
+        match self {
+            // Countries that speak English disagree on the order of other formats.
+            Self::English => format!("{year}-{month:02}-{day:02} at {hour:02}:{minute:02}"),
+            Self::French => format!("{day:02}/{month:02}/{year} à {hour:02}:{minute:02}"),
+        }
     }
 
     pub(super) fn to_free(self, bytes: u64) -> String {
@@ -365,6 +421,22 @@ mod tests {
         assert_eq!(size(5 << 30), "5.0 GB");
         assert_eq!(size(u64::MAX), "16777215.9 TB");
         assert_eq!(Language::French.size(1536), "1,5 Ko");
+    }
+
+    #[test]
+    fn details_follow_the_language() {
+        let taken = Taken {
+            year: 2026,
+            month: 8,
+            day: 5,
+            hour: 9,
+            minute: 3,
+            second: 59,
+        };
+        assert_eq!(Language::English.taken(taken), "2026-08-05 at 09:03");
+        assert_eq!(Language::French.taken(taken), "05/08/2026 à 09:03");
+        let dimensions = Language::French.dimensions(4032.0, 3024.0);
+        assert_eq!(dimensions, "4032 × 3024 (12,2 Mpx)");
     }
 
     #[test]
