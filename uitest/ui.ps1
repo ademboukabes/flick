@@ -172,7 +172,9 @@ Check ($back.Count -eq 9 -and -not ($back | Where-Object { (Get-FileHash $_).Has
 "== choose a folder in the dialog"
 Get-Process flick | Stop-Process; Start-Sleep 1
 Start-Process "$app\flick.exe"; $p = WaitWindow; Start-Sleep 2; Focus $p; Shot '18-welcome'
-Press 'O' 4000; Shot '19-dialog'
+$clock.Restart(); Press 'O' 500
+while ([W]::List((Flick).Id) -notmatch '#32770' -and $clock.Elapsed.TotalSeconds -lt 60) { Start-Sleep -Milliseconds 200 }
+"the dialog opens after $($clock.ElapsedMilliseconds) ms"; Start-Sleep 5; Shot '19-dialog'
 Set-Clipboard $photos; [W]::Down(0x11,$false); Press 'V' 60; [W]::Up(0x11,$false); Start-Sleep 1; Shot '20-dialog-typed'
 # The first Enter goes into the folder, the second one chooses it.
 Press 'Enter' 3000; Shot '21-dialog-inside'; Press 'Enter' 4000; Shot '21-dialog-answer'
