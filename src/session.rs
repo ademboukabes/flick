@@ -128,6 +128,19 @@ impl Session {
         self.triage.go_next();
     }
 
+    /// Decides on several photos at once, undone as one, then moves after the last one.
+    ///
+    /// Undoing returns to the first one listed.
+    pub fn decide_together(&mut self, verdicts: &[(usize, Verdict)]) {
+        self.triage.decide_together(verdicts);
+        for &(index, verdict) in verdicts {
+            self.save_verdict(index, verdict);
+        }
+        if let Some(last) = verdicts.iter().map(|(index, _)| index).max() {
+            self.triage.go_to(last + 1);
+        }
+    }
+
     /// Changes the decision on a photo that already has one, without moving.
     pub fn revise(&mut self, index: usize, decision: Decision) {
         if let Some(verdict) = self.triage.verdict(index)
@@ -148,10 +161,10 @@ impl Session {
     /// Returns `false` if there is nothing to undo.
     pub fn undo(&mut self) -> bool {
         let undone = self.triage.undo();
-        if undone {
-            self.save(self.triage.position(), Journal::undo);
+        for &index in &undone {
+            self.save(index, Journal::undo);
         }
-        undone
+        !undone.is_empty()
     }
 
     /// Lists the rejected photos, as they were when the user rejected them.
@@ -196,6 +209,10 @@ impl Session {
 
     fn record(&mut self, index: usize, verdict: Verdict) {
         self.triage.decide(index, verdict);
+        self.save_verdict(index, verdict);
+    }
+
+    fn save_verdict(&mut self, index: usize, verdict: Verdict) {
         if let Some(Notice::Changed(_)) = self.notice {
             self.notice = None;
         }
@@ -340,6 +357,23 @@ mod tests {
         assert_eq!(resumed.triage().position(), 1);
         assert!(session.undo());
         assert_eq!(decisions(&fixture.open()), [Some(Decision::Reject), None]);
+    }
+
+    #[test]
+    fn decisions_made_together_are_saved_and_undone_together() {
+        let fixture = Fixture::new(4);
+        let mut session = fixture.open();
+        let verdicts = [(1, Decision::Keep), (0, Decision::Reject)].map(|(index, decision)| {
+            let stamp = Stamp::of(&session.paths()[index]);
+            (index, Verdict { decision, stamp })
+        });
+        session.decide_together(&verdicts);
+        assert_eq!(session.triage().position(), 2);
+        let expected = [Some(Decision::Reject), Some(Decision::Keep), None, None];
+        assert_eq!(decisions(&fixture.open()), expected);
+        assert!(session.undo());
+        assert_eq!(session.triage().position(), 1);
+        assert_eq!(decisions(&fixture.open()), [None; 4]);
     }
 
     #[test]

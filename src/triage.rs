@@ -33,6 +33,8 @@ pub struct Counts {
 
 #[derive(Debug)]
 struct Change {
+    /// Changes made together share a number, and are undone together.
+    step: usize,
     index: usize,
     previous: Option<Verdict>,
 }
@@ -43,6 +45,8 @@ pub struct Triage {
     verdicts: Vec<Option<Verdict>>,
     position: usize,
     history: Vec<Change>,
+    /// Number of the next step.
+    next_step: usize,
 }
 
 impl Triage {
@@ -58,6 +62,7 @@ impl Triage {
             verdicts: vec![None; len],
             position: 0,
             history: Vec::new(),
+            next_step: 0,
         }
     }
 
@@ -135,8 +140,21 @@ impl Triage {
 
     /// Records a verdict on a photo, without moving.
     pub fn decide(&mut self, index: usize, verdict: Verdict) {
-        let previous = self.verdicts[index].replace(verdict);
-        self.history.push(Change { index, previous });
+        self.decide_together(&[(index, verdict)]);
+    }
+
+    /// Records verdicts on several photos, undone as one, without moving.
+    pub fn decide_together(&mut self, verdicts: &[(usize, Verdict)]) {
+        let step = self.next_step;
+        self.next_step += 1;
+        for &(index, verdict) in verdicts {
+            let previous = self.verdicts[index].replace(verdict);
+            self.history.push(Change {
+                step,
+                index,
+                previous,
+            });
+        }
     }
 
     /// Forgets the decisions on a photo: they cannot be undone anymore.
@@ -163,22 +181,28 @@ impl Triage {
         self.position = new_index(self.position).min(self.verdicts.len().saturating_sub(1));
     }
 
-    /// Reverts the last decision and returns to its photo.
+    /// Reverts the last decision, or those made together, and returns to its photo.
     ///
-    /// Returns `false` if there is nothing to undo.
-    pub fn undo(&mut self) -> bool {
-        let Some(Change { index, previous }) = self.history.pop() else {
-            return false;
+    /// Lists the photos concerned: none if there is nothing to undo.
+    pub fn undo(&mut self) -> Vec<usize> {
+        let Some(step) = self.history.last().map(|change| change.step) else {
+            return Vec::new();
         };
-        self.verdicts[index] = previous;
-        self.position = index;
-        true
+        let mut undone = Vec::new();
+        while let Some(change) = self.history.pop_if(|change| change.step == step) {
+            self.verdicts[change.index] = change.previous;
+            self.position = change.index;
+            undone.push(change.index);
+        }
+        undone
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const NOTHING: [usize; 0] = [];
 
     fn verdict(decision: Decision, size: u64) -> Verdict {
         let stamp = Some(Stamp { size, modified: 0 });
@@ -233,11 +257,11 @@ mod tests {
         let mut triage = Triage::new(1);
         triage.decide(0, verdict(Decision::Keep, 1));
         triage.decide(0, verdict(Decision::Reject, 1));
-        assert!(triage.undo());
+        assert_eq!(triage.undo(), [0]);
         assert_eq!(triage.decision(0), Some(Decision::Keep));
-        assert!(triage.undo());
+        assert_eq!(triage.undo(), [0]);
         assert_eq!(triage.decision(0), None);
-        assert!(!triage.undo());
+        assert_eq!(triage.undo(), NOTHING);
     }
 
     #[test]
@@ -251,10 +275,10 @@ mod tests {
         assert_eq!(triage.position(), 2);
         assert_eq!(triage.decision(1), Some(Decision::Keep));
         assert_eq!(triage.counts().undecided, 2);
-        assert!(triage.undo());
+        assert_eq!(triage.undo(), [1]);
         assert_eq!(triage.position(), 1);
         assert_eq!(triage.counts().undecided, 3);
-        assert!(!triage.undo());
+        assert_eq!(triage.undo(), NOTHING);
         triage.remove(&[0, 1, 2]);
         assert_eq!(triage.counts(), Counts::default());
     }
@@ -266,7 +290,24 @@ mod tests {
         triage.decide(0, verdict(Decision::Reject, 1));
         triage.forget(0);
         assert_eq!(triage.decision(0), None);
-        assert!(!triage.undo());
+        assert_eq!(triage.undo(), NOTHING);
+    }
+
+    #[test]
+    fn decisions_made_together_are_undone_together() {
+        let mut triage = Triage::new(4);
+        triage.decide(0, verdict(Decision::Keep, 1));
+        let together = [2, 1, 3].map(|index| (index, verdict(Decision::Reject, 1)));
+        triage.decide_together(&together);
+        assert_eq!(triage.counts().rejected, 3);
+        assert_eq!(triage.undo(), [3, 1, 2]);
+        assert_eq!(triage.position(), 2);
+        assert_eq!(triage.counts().kept, 1);
+        // Losing a photo of a group must not tie the others to an earlier decision.
+        triage.decide_together(&together);
+        triage.forget(2);
+        assert_eq!(triage.undo(), [3, 1]);
+        assert_eq!(triage.counts().kept, 1);
     }
 
     #[test]
@@ -276,8 +317,8 @@ mod tests {
             triage.decide(index, verdict(Decision::Reject, 1));
         }
         assert_eq!(triage.counts().undecided, 0);
-        for _ in 0..100 {
-            assert!(triage.undo());
+        for index in (0..100).rev() {
+            assert_eq!(triage.undo(), [index]);
         }
         assert_eq!(triage.counts().undecided, 100);
         assert_eq!(triage.position(), 0);
