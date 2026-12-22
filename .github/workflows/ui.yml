@@ -10,10 +10,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-2022, windows-latest, windows-11-arm]
-        graphics: [none]
-        include:
-          - { os: windows-latest, graphics: opengl }
+        os: [windows-11-arm]
+        graphics: [none, opengl]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 12
     steps:

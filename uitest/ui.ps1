@@ -83,7 +83,7 @@ Get-CimInstance Win32_VideoController | ForEach-Object { "Graphics: $($_.Name)" 
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "resolution unchanged: $_" }
 Start-Sleep 2
 # The welcome screen of a new Windows account covers everything on Windows 11.
-Get-Process CloudExperienceHost*, UserOOBEBroker, SystemPropertiesComputerName, StartMenuExperienceHost, SearchHost, WWAHost, WebExperienceHost* -ErrorAction SilentlyContinue | ForEach-Object { "closing $($_.Name)"; $_ | Stop-Process -Force }
+Get-Process wsl, CloudExperienceHost*, UserOOBEBroker, SystemPropertiesComputerName, StartMenuExperienceHost, SearchHost, WWAHost, WebExperienceHost* -ErrorAction SilentlyContinue | ForEach-Object { "closing $($_.Name)"; $_ | Stop-Process -Force }
 Start-Sleep 1; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
 "windows before Flick:"; [W]::List(0); Shot '000-desktop'
 $photos = "$env:USERPROFILE\Pictures\Été 2026 à trier"
