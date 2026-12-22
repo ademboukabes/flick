@@ -24,6 +24,7 @@ public static class W {
  static string One(IntPtr h) { var t = new StringBuilder(600); var c = new StringBuilder(200); GetWindowText(h, t, 600); GetClassName(h, c, 200); uint p; GetWindowThreadProcessId(h, out p); RECT r; GetWindowRect(h, out r);
   return "pid " + p + " [" + c + "] '" + t + "' " + r.L + "," + r.T + " " + (r.R - r.L) + "x" + (r.B - r.T); }
  public static string List(uint only) { var o = new StringBuilder(); EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (IsWindowVisible(h) && (only == 0 || p == only)) { o.AppendLine("  " + One(h)); if (only != 0) EnumChildWindows(h, (k, m) => { o.AppendLine("    " + One(k)); return true; }, IntPtr.Zero); } return true; }, IntPtr.Zero); return o + "  foreground: " + One(GetForegroundWindow()); }
+ public static int[] Rect(IntPtr h) { RECT r; GetWindowRect(h, out r); return new[] { r.L, r.T, r.R, r.B }; }
  public static void Down(byte vk, bool ext) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), ext ? 1u : 0u, UIntPtr.Zero); }
  public static void Up(byte vk, bool ext) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), (ext ? 1u : 0u) | 2u, UIntPtr.Zero); }
  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(80); mouse_event(2,0,0,0,UIntPtr.Zero); System.Threading.Thread.Sleep(40); mouse_event(4,0,0,0,UIntPtr.Zero); }
@@ -48,9 +49,9 @@ function WaitWindow($seconds = 30) {
   for ($i = 0; $i -lt $seconds * 20; $i++) { $p = Flick; if ($p -and $p.MainWindowHandle -ne 0) { return $p }; Start-Sleep -Milliseconds 50 }
 }
 function Focus($p) {
-  $r = [RECT]::new(); [void][W]::GetWindowRect($p.MainWindowHandle, [ref]$r)
+  $r = [W]::Rect($p.MainWindowHandle)
   [W]::Down(0x12,$false); [void][W]::SetForegroundWindow($p.MainWindowHandle); [W]::Up(0x12,$false); Start-Sleep -Milliseconds 300
-  [W]::Click([Math]::Max($r.L, 0) + 250, [Math]::Max($r.T, 0) + 14); Start-Sleep -Milliseconds 700
+  [W]::Click([Math]::Max($r[0], 0) + 250, [Math]::Max($r[1], 0) + 14); Start-Sleep -Milliseconds 700
 }
 # A small patch in the middle of the window, as a string that changes with the photo.
 function Patch {
