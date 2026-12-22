@@ -10,10 +10,12 @@ mod sorting;
 mod widgets;
 mod zoom;
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::{self, Receiver, TryRecvError};
 use std::thread;
 
+use eframe::Renderer;
 use eframe::egui::{
     self, Align2, Color32, ColorImage, Context, Event, Key, Modifiers, Rect, TextureHandle,
     TextureOptions, Ui, Vec2, ViewportBuilder, ViewportCommand, pos2, vec2,
@@ -38,17 +40,16 @@ const INITIAL_BOUNDS: [usize; 2] = [1920, 1080];
 ///
 /// Fails if the window or its graphics context cannot be created.
 pub fn run(path: Option<&Path>) -> eframe::Result {
-    let ctx = Context::default();
-    let data_dir = dirs::data_local_dir().map(|dir| dir.join("Flick"));
-    // Creating the app first decodes the photo while the window opens.
     let language = Language::of_system();
-    let app = FlickApp::new(ctx.clone(), path, data_dir, language);
-    let result = eframe::run_native_ext(
-        "Flick",
-        native_options(),
-        Some(ctx),
-        Box::new(|_| Ok(Box::new(app))),
-    );
+    let result = open_window(path, language, Renderer::Glow);
+    // Virtual machines, remote desktops and old drivers may lack OpenGL. DirectX is always
+    // there, though slower without a graphics card.
+    #[cfg(windows)]
+    let result = match result {
+        Err(Failure::BeforeStart(_)) => open_window(path, language, Renderer::Wgpu),
+        result => result,
+    };
+    let result = result.map_err(|(Failure::BeforeStart(error) | Failure::Running(error))| error);
     if let Err(error) = &result {
         // Without a console, Flick would seem to do nothing at all.
         rfd::MessageDialog::new()
@@ -58,6 +59,35 @@ pub fn run(path: Option<&Path>) -> eframe::Result {
             .show();
     }
     result
+}
+
+enum Failure {
+    /// Nothing was shown yet: another renderer may work.
+    BeforeStart(eframe::Error),
+    Running(eframe::Error),
+}
+
+fn open_window(path: Option<&Path>, language: Language, renderer: Renderer) -> Result<(), Failure> {
+    let ctx = Context::default();
+    let data_dir = dirs::data_local_dir().map(|dir| dir.join("Flick"));
+    // Creating the app first decodes the photo while the window opens.
+    let app = FlickApp::new(ctx.clone(), path, data_dir, language);
+    let options = eframe::NativeOptions {
+        renderer,
+        ..native_options()
+    };
+    let started = Cell::new(false);
+    let start: eframe::AppCreator<'_> = Box::new(|_| {
+        started.set(true);
+        Ok(Box::new(app))
+    });
+    eframe::run_native_ext("Flick", options, Some(ctx), start).map_err(|error| {
+        if started.get() {
+            Failure::Running(error)
+        } else {
+            Failure::BeforeStart(error)
+        }
+    })
 }
 
 /// Returns the window settings used by Flick.
@@ -70,6 +100,8 @@ pub fn native_options() -> eframe::NativeOptions {
             .with_icon(icon)
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([640.0, 360.0])
+            // On a small screen, the bar would be hidden behind the taskbar.
+            .with_maximized(true)
             .with_drag_and_drop(true),
         ..Default::default()
     }
