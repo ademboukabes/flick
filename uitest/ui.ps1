@@ -1,4 +1,5 @@
-﻿$ErrorActionPreference = 'Stop'
+﻿param([string]$Graphics = 'none')
+$ErrorActionPreference = 'Stop'
 $script:failed = 0
 New-Item -ItemType Directory -Force shots | Out-Null
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
@@ -27,6 +28,11 @@ public static class W {
  [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
  public static IntPtr Find(uint only) { IntPtr f = IntPtr.Zero; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); var c = new StringBuilder(200); GetClassName(h, c, 200); if (p == only && IsWindowVisible(h) && c.ToString() == "Window Class") { f = h; return false; } return true; }, IntPtr.Zero); return f; }
  public static int[] Rect(IntPtr h) { RECT r; GetWindowRect(h, out r); return new[] { r.L, r.T, r.R, r.B }; }
+ [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+ [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(POINT p);
+ [DllImport("user32.dll")] static extern bool GetCursorPos(out POINT p);
+ public struct POINT { public int X, Y; }
+ public static string Under() { POINT p; GetCursorPos(out p); return p.X + "," + p.Y + " over " + One(WindowFromPoint(p)); }
  public static void Down(byte vk, bool ext) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), ext ? 1u : 0u, UIntPtr.Zero); }
  public static void Up(byte vk, bool ext) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), (ext ? 1u : 0u) | 2u, UIntPtr.Zero); }
  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(80); mouse_event(2,0,0,0,UIntPtr.Zero); System.Threading.Thread.Sleep(40); mouse_event(4,0,0,0,UIntPtr.Zero); }
@@ -52,9 +58,12 @@ function WaitWindow($seconds = 30) {
 }
 function Focus($p) {
   $h = [W]::Find($p.Id); "  has the keyboard when it opens: $([W]::GetForegroundWindow() -eq $h)"
-  $r = [W]::Rect($h)
-  [W]::Down(0x12,$false); [void][W]::SetForegroundWindow($h); [W]::Up(0x12,$false); Start-Sleep -Milliseconds 300
-  [W]::Click([Math]::Max($r[0], 0) + 250, [Math]::Max($r[1], 0) + 14); Start-Sleep -Milliseconds 700
+  for ($n = 1; $n -le 6 -and [W]::GetForegroundWindow() -ne $h; $n++) {
+    if ($n -gt 1) { [void][W]::ShowWindow($h, 6); Start-Sleep -Milliseconds 700; [void][W]::ShowWindow($h, 3); Start-Sleep -Milliseconds 900 }
+    [W]::Down(0x12,$false); $set = [W]::SetForegroundWindow($h); [W]::Up(0x12,$false); Start-Sleep -Milliseconds 300
+    if ([W]::GetForegroundWindow() -ne $h) { $r = [W]::Rect($h); [W]::Click([Math]::Max($r[0], 0) + 250, [Math]::Max($r[1], 0) + 14); Start-Sleep -Milliseconds 700 }
+    "  attempt $n, allowed: $set, mouse at $([W]::Under())"
+  }
 }
 # A small patch in the middle of the window, as a string that changes with the photo.
 function Patch {
@@ -74,7 +83,7 @@ Get-CimInstance Win32_VideoController | ForEach-Object { "Graphics: $($_.Name)" 
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "resolution unchanged: $_" }
 Start-Sleep 2
 # The welcome screen of a new Windows account covers everything on Windows 11.
-Get-Process CloudExperienceHost*, UserOOBEBroker, WWAHost, WebExperienceHost* -ErrorAction SilentlyContinue | ForEach-Object { "closing $($_.Name)"; $_ | Stop-Process -Force }
+Get-Process CloudExperienceHost*, UserOOBEBroker, SystemPropertiesComputerName, StartMenuExperienceHost, SearchHost, WWAHost, WebExperienceHost* -ErrorAction SilentlyContinue | ForEach-Object { "closing $($_.Name)"; $_ | Stop-Process -Force }
 Start-Sleep 1; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
 "windows before Flick:"; [W]::List(0); Shot '000-desktop'
 $photos = "$env:USERPROFILE\Pictures\Été 2026 à trier"
@@ -88,19 +97,9 @@ $setup = Start-Process kit\Flick-Setup.exe '/VERYSILENT','/SUPPRESSMSGBOXES','/N
 $app = "$env:LOCALAPPDATA\Programs\Flick"
 Check ($setup.ExitCode -eq 0 -and (Test-Path "$app\flick.exe")) 'Flick installs'
 
-"== start without a graphics card"
-Start-Process "$app\flick.exe" -ArgumentList "`"$photos`""
-Start-Sleep 8; Shot '00-no-graphics-card'
-$p = Flick; if ($p) { [W]::List($p.Id) }
-Check ($null -ne $p -and $p.MainWindowHandle -ne 0) "Flick shows a window (title: $($p.MainWindowTitle))"
-Get-Process flick -ErrorAction SilentlyContinue | Stop-Process -Force
-Get-WinEvent -FilterHashtable @{LogName='Application'; Level=2; StartTime=(Get-Date).AddMinutes(-2)} -ErrorAction SilentlyContinue |
-  Where-Object Message -match flick | ForEach-Object { $_.Message }
-Start-Sleep 1
-Remove-Item "$env:LOCALAPPDATA\Flick" -Recurse -Force -ErrorAction SilentlyContinue
-
 "== start from the menu of the folder"
-Copy-Item kit\mesa\*.dll $app
+"graphics: $Graphics"
+if ($Graphics -eq 'opengl') { Copy-Item kit\mesa\*.dll $app }
 $idle = Patch
 $clock = [Diagnostics.Stopwatch]::StartNew()
 $folder = (New-Object -ComObject Shell.Application).Namespace((Split-Path $photos)).ParseName((Split-Path $photos -Leaf))
@@ -108,7 +107,7 @@ $folder.InvokeVerb('Flick')
 $p = WaitWindow
 Check ($null -ne $p) "the menu opens Flick after $($clock.ElapsedMilliseconds) ms"
 if ($null -eq $p) { Shot 'no-window'; exit 1 }
-Start-Sleep 4; Focus $p; Shot '01-first'
+Start-Sleep 4; Shot '00-opened'; Focus $p; Shot '01-first'
 [W]::List(0)
 Check ([W]::GetForegroundWindow() -eq [W]::Find($p.Id)) 'the window has the keyboard'
 if ([W]::GetForegroundWindow() -ne [W]::Find($p.Id)) { exit 1 }
@@ -170,9 +169,12 @@ Check ($back.Count -eq 9 -and -not ($back | Where-Object { (Get-FileHash $_).Has
 Get-Process flick | Stop-Process; Start-Sleep 1
 Start-Process "$app\flick.exe"; $p = WaitWindow; Start-Sleep 2; Focus $p; Shot '18-welcome'
 Press 'O' 4000; Shot '19-dialog'
-[Windows.Forms.SendKeys]::SendWait($photos); Start-Sleep 1; Shot '20-dialog-typed'
+Set-Clipboard $photos; [W]::Down(0x11,$false); Press 'V' 60; [W]::Up(0x11,$false); Start-Sleep 1; Shot '20-dialog-typed'
 Press 'Enter' 3000; Shot '21-dialog-answer'
-Check ($null -ne (Flick)) 'Flick is still running'
+Check ([W]::List((Flick).Id) -notmatch '#32770') 'the dialog accepts the folder'
+function Lines { (Get-ChildItem "$env:LOCALAPPDATA\Flick" -Recurse -File | Get-Content | Measure-Object).Count }
+$n = Lines; Press 'Right'; Press 'X'; Shot '22-sorting'
+Check ((Lines) -eq $n + 1 -and [W]::GetForegroundWindow() -eq [W]::Find((Flick).Id)) 'photos of that folder can be sorted'
 
 "== uninstall"
 Get-Process flick -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1
