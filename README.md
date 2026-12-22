@@ -9,7 +9,7 @@
 [![CI](https://github.com/ademboukabes/flick/actions/workflows/ci.yml/badge.svg)](https://github.com/ademboukabes/flick/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-<img src="assets/demo.gif" width="720" alt="Sorting six photos in Flick with the keyboard">
+<img src="assets/demo.gif" width="720" alt="Sorting photos in Flick with the keyboard, and choosing the best of three similar ones">
 
 </div>
 
@@ -17,6 +17,8 @@ Back from a trip with 500 photos? Open the folder, press `Space` to keep a photo
 or `X` to reject it. The next one is already there. At the end, send the rejected photos
 to the Recycle Bin.
 
+- **Made for bursts.** Flick notices similar photos. Press `C` to see them side by side,
+  then the number of the best one: the others are rejected.
 - **Fast.** Nearby photos are decoded before you ask for them.
 - **Safe.** Rejected photos go to the Recycle Bin, and only after you confirm.
 - **Private.** No account, no network, no telemetry.
@@ -46,6 +48,8 @@ Flick speaks English and French, following the language of Windows.
 | `O` | Open a folder |
 | `Z` | Actual size / fit to the window |
 | `Shift` + arrows | Move around a zoomed photo |
+| `C` | Compare similar photos side by side |
+| `I` | Show the date, size and camera settings |
 | `Enter` | Review the rejected photos |
 | `Del` | In the review, send the rejected photos to the Recycle Bin |
 | `F` | Full screen |
@@ -53,6 +57,11 @@ Flick speaks English and French, following the language of Windows.
 
 The mouse is optional: buttons cover the main actions, the wheel zooms from 10% to 800%, and dragging moves the photo.
 Changing photo resets the zoom.
+
+In the comparison, `1` to `4` keep one photo and reject the others, `Space` keeps them all,
+`X` rejects them all, and `Z` zooms into all of them at once. In a longer series, the
+best photo is then compared with the next ones. When Flick sees no similar photo, `C`
+compares with the next one. `Ctrl+Z` undoes the whole choice.
 
 The review opens by itself once every photo has a decision. The same keys keep or
 reject photos there, and the arrows move between them.
@@ -119,7 +128,10 @@ cargo run --release --example measure -- photos
 
 Targets are for a 4-core Windows 11 PC with 8 GB of memory, an SSD and a 1080p
 screen, with 12-megapixel photos. They have not been measured on that PC yet. On an
-Apple M4, a preloaded photo appears in 18 ms (95th percentile).
+Apple M4, a preloaded photo appears in 11 ms and another one in 83 ms (95th percentile).
+
+Zooming decodes the full resolution, which takes memory: a 48-megapixel photo brings Flick
+to about 1 GB on that Mac, until you leave the zoom.
 
 ## Code map
 
@@ -128,6 +140,8 @@ Apple M4, a preloaded photo appears in 18 ms (95th percentile).
 | `photo_list` | Lists the photos of a folder in Explorer order |
 | `orientation` | Applies the EXIF orientation |
 | `decode` | Decodes a photo at display size, with one submodule per format |
+| `info` | Reads when and how a photo was taken |
+| `series` | Recognizes photos of the same scene |
 | `preload` | Decodes nearby photos on background threads |
 | `triage` | Tracks position, decisions and undo |
 | `stamp` | Notices when a file changed since a decision |
@@ -141,8 +155,8 @@ Apple M4, a preloaded photo appears in 18 ms (95th percentile).
 - [x] **Prototype:** JPEG, PNG, WebP and HEIC, navigation, keep, reject and undo
 - [ ] **1.0:** ~~resuming a session~~, ~~a final review~~, ~~sending rejected photos to the
   Recycle Bin after confirmation~~, ~~zoom~~, ~~English and French~~, ~~an installer~~,
-  photo details, a light theme
-- [ ] **1.1:** side-by-side comparison, near-duplicates, RAW + JPEG pairs, Live Photos
+  ~~photo details~~, ~~side-by-side comparison of similar photos~~, tests on real PCs
+- [ ] **1.1:** RAW + JPEG pairs, Live Photos, a light theme
 
 Editing, cloud storage, albums and face recognition are out of scope.
 
