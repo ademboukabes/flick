@@ -6,10 +6,12 @@
 pub mod app;
 pub mod decode;
 pub mod disposal;
+pub mod info;
 pub mod journal;
 pub mod orientation;
 pub mod photo_list;
 pub mod preload;
+pub mod series;
 pub mod session;
 pub mod stamp;
 pub mod triage;
