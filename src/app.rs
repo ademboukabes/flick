@@ -70,6 +70,8 @@ pub fn native_options() -> eframe::NativeOptions {
             .with_icon(icon)
             .with_inner_size([1280.0, 800.0])
             .with_min_inner_size([640.0, 360.0])
+            // On a small screen, the bar would be hidden behind the taskbar.
+            .with_maximized(true)
             .with_drag_and_drop(true),
         ..Default::default()
     }
