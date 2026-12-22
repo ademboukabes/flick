@@ -26,9 +26,6 @@ Back from a trip with 500 photos, and ten of the same cat? Open the folder and p
 
 Flick is a single Rust executable of a few megabytes, without a browser inside.
 
-> [!NOTE]
-> Flick is **young**: try it on a copy of your photos first. See the [roadmap](#roadmap).
-
 ## Download
 
 Each [release](https://github.com/ademboukabes/flick/releases) has two versions for
@@ -149,9 +146,9 @@ to about 1 GB on that Mac, until you leave the zoom.
 ## Roadmap
 
 - [x] **Prototype:** JPEG, PNG, WebP and HEIC, navigation, keep, reject and undo
-- [ ] **1.0:** ~~resuming a session~~, ~~a final review~~, ~~sending rejected photos to the
-  Recycle Bin after confirmation~~, ~~zoom~~, ~~English and French~~, ~~an installer~~,
-  ~~photo details~~, ~~side-by-side comparison of similar photos~~, feedback from first users
+- [x] **1.0:** resuming a session, a final review, sending rejected photos to the Recycle
+  Bin after confirmation, zoom, English and French, an installer, photo details,
+  side-by-side comparison of similar photos
 - [ ] **1.1:** RAW + JPEG pairs, Live Photos, a light theme
 
 Editing, cloud storage, albums and face recognition are out of scope.
