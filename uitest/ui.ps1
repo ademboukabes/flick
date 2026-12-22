@@ -24,6 +24,8 @@ public static class W {
  static string One(IntPtr h) { var t = new StringBuilder(600); var c = new StringBuilder(200); GetWindowText(h, t, 600); GetClassName(h, c, 200); uint p; GetWindowThreadProcessId(h, out p); RECT r; GetWindowRect(h, out r);
   return "pid " + p + " [" + c + "] '" + t + "' " + r.L + "," + r.T + " " + (r.R - r.L) + "x" + (r.B - r.T); }
  public static string List(uint only) { var o = new StringBuilder(); EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (IsWindowVisible(h) && (only == 0 || p == only)) { o.AppendLine("  " + One(h)); if (only != 0) EnumChildWindows(h, (k, m) => { o.AppendLine("    " + One(k)); return true; }, IntPtr.Zero); } return true; }, IntPtr.Zero); return o + "  foreground: " + One(GetForegroundWindow()); }
+ [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+ public static IntPtr Find(uint only) { IntPtr f = IntPtr.Zero; EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); var c = new StringBuilder(200); GetClassName(h, c, 200); if (p == only && IsWindowVisible(h) && c.ToString() == "Window Class") { f = h; return false; } return true; }, IntPtr.Zero); return f; }
  public static int[] Rect(IntPtr h) { RECT r; GetWindowRect(h, out r); return new[] { r.L, r.T, r.R, r.B }; }
  public static void Down(byte vk, bool ext) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), ext ? 1u : 0u, UIntPtr.Zero); }
  public static void Up(byte vk, bool ext) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), (ext ? 1u : 0u) | 2u, UIntPtr.Zero); }
@@ -46,11 +48,12 @@ function Shot($name) {
 function Check($ok, $what) { if ($ok) { "ok: $what" } else { $script:failed++; "FAILED: $what" } }
 function Flick { Get-Process flick -ErrorAction SilentlyContinue | Select-Object -First 1 }
 function WaitWindow($seconds = 30) {
-  for ($i = 0; $i -lt $seconds * 20; $i++) { $p = Flick; if ($p -and $p.MainWindowHandle -ne 0) { return $p }; Start-Sleep -Milliseconds 50 }
+  for ($i = 0; $i -lt $seconds * 20; $i++) { $p = Flick; if ($p -and [W]::Find($p.Id) -ne [IntPtr]::Zero) { return $p }; Start-Sleep -Milliseconds 50 }
 }
 function Focus($p) {
-  $r = [W]::Rect($p.MainWindowHandle)
-  [W]::Down(0x12,$false); [void][W]::SetForegroundWindow($p.MainWindowHandle); [W]::Up(0x12,$false); Start-Sleep -Milliseconds 300
+  $h = [W]::Find($p.Id); "  has the keyboard when it opens: $([W]::GetForegroundWindow() -eq $h)"
+  $r = [W]::Rect($h)
+  [W]::Down(0x12,$false); [void][W]::SetForegroundWindow($h); [W]::Up(0x12,$false); Start-Sleep -Milliseconds 300
   [W]::Click([Math]::Max($r[0], 0) + 250, [Math]::Max($r[1], 0) + 14); Start-Sleep -Milliseconds 700
 }
 # A small patch in the middle of the window, as a string that changes with the photo.
@@ -107,8 +110,8 @@ Check ($null -ne $p) "the menu opens Flick after $($clock.ElapsedMilliseconds) m
 if ($null -eq $p) { Shot 'no-window'; exit 1 }
 Start-Sleep 4; Focus $p; Shot '01-first'
 [W]::List(0)
-Check ([W]::GetForegroundWindow() -eq $p.MainWindowHandle) 'the window has the keyboard'
-if ([W]::GetForegroundWindow() -ne $p.MainWindowHandle) { exit 1 }
+Check ([W]::GetForegroundWindow() -eq [W]::Find($p.Id)) 'the window has the keyboard'
+if ([W]::GetForegroundWindow() -ne [W]::Find($p.Id)) { exit 1 }
 
 "== change photo"
 $times = foreach ($n in 1..6) {
@@ -140,7 +143,7 @@ Check ($null -eq $net) 'Flick opens no network connection'
 "peak memory: $([int]((Flick).PeakWorkingSet64 / 1MB)) MB (with software graphics)"
 
 "== close and resume"
-[void](Flick).CloseMainWindow(); Start-Sleep 3
+[void][W]::PostMessage([W]::Find((Flick).Id), 0x10, 0, 0); Start-Sleep 3
 Check ($null -eq (Flick)) 'Flick closes'
 $folder.InvokeVerb('Flick'); $p = WaitWindow; Start-Sleep 4; Focus $p; Shot '14-resumed'
 
