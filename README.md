@@ -13,26 +13,35 @@
 
 </div>
 
-Back from a trip with 500 photos? Open the folder, press `Space` to keep a photo
-or `X` to reject it. The next one is already there. At the end, send the rejected photos
-to the Recycle Bin.
+Back from a trip with 500 photos, and ten of the same cat? Open the folder and press
+`Space` to keep a photo or `X` to reject it. The next one is already there.
 
-- **Made for bursts.** Flick notices similar photos. Press `C` to see them side by side,
-  then the number of the best one: the others are rejected.
-- **Fast.** Nearby photos are decoded before you ask for them.
-- **Safe.** Rejected photos go to the Recycle Bin, and only after you confirm.
-- **Private.** No account, no network, no telemetry.
-- **Native.** A single Rust executable, without a browser inside.
+- **Keep the best of a burst.** Flick notices similar photos. Press `C` to see them side by
+  side, then the number of the best one: the others are rejected.
+- **Never wait.** Nearby photos are decoded before you ask for them.
+- **Change your mind.** Undo everything, close Flick and resume later. Rejected photos go to
+  the Recycle Bin, and only after you confirm.
+- **Keep your photos to yourself.** No account, no network, no telemetry.
+- **Open iPhone photos.** HEIC works without any Windows extension, like JPEG, PNG and WebP.
+
+Flick is a single Rust executable of a few megabytes, without a browser inside.
 
 > [!NOTE]
-> Flick is a **prototype for Windows**. Automated tests check the Recycle Bin on Windows,
+> Flick is **young**. Automated tests check the installer and the Recycle Bin on Windows,
 > but nobody has used it on a real PC yet: try it on a copy of your photos first. See
 > the [roadmap](#roadmap).
 
-## Formats
+## Download
 
-JPEG, PNG, WebP and HEIC, the format of iPhone photos. HEIC works without installing
-any Windows extension. Animated WebP files are not supported.
+Each [release](https://github.com/ademboukabes/flick/releases) has two versions for
+Windows 10 and 11, 64-bit:
+
+- `Flick-Setup.exe` installs Flick for you only, without administrator rights. It can add
+  "Sort with Flick" to the menu of folders.
+- `Flick-Portable.zip` runs without installing anything.
+
+Flick is not signed yet, so Windows may show a warning. `SHA256SUMS.txt` lets you check
+your download. Uninstalling leaves your photos and `%LOCALAPPDATA%\Flick` alone.
 
 ## Usage
 
@@ -55,8 +64,9 @@ Flick speaks English and French, following the language of Windows.
 | `F` | Full screen |
 | `Esc` | Close the review or leave full screen |
 
-The mouse is optional: buttons cover the main actions, the wheel zooms from 10% to 800%, and dragging moves the photo.
-Changing photo resets the zoom.
+The mouse is optional: buttons cover the main actions, the wheel zooms from 10% to
+800%, and dragging moves the photo. Changing photo resets the zoom. Animated WebP files are
+not supported.
 
 In the comparison, `1` to `4` keep one photo and reject the others, `Space` keeps them all,
 `X` rejects them all, and `Z` zooms into all of them at once. In a longer series, the
@@ -80,18 +90,6 @@ reject photos there, and the arrows move between them.
 Close Flick whenever you want: opening the folder again resumes where you left off.
 Decisions are saved in `%LOCALAPPDATA%\Flick`, never next to your photos. If a photo
 changed in the meantime, Flick forgets its decision and asks again.
-
-## Installing
-
-Each [release](https://github.com/ademboukabes/flick/releases) has two versions for
-Windows 10 and 11, 64-bit:
-
-- `Flick-Setup.exe` installs Flick for you only, without administrator rights. It can add
-  "Sort with Flick" to the menu of folders.
-- `Flick-Portable.zip` runs without installing anything.
-
-Flick is not signed yet, so Windows may show a warning. `SHA256SUMS.txt` lets you check
-your download. Uninstalling leaves your photos and `%LOCALAPPDATA%\Flick` alone.
 
 ## Building
 
@@ -163,6 +161,18 @@ Editing, cloud storage, albums and face recognition are out of scope.
 ## Contributing
 
 Bug reports, ideas and pull requests are welcome: see [CONTRIBUTING.md](CONTRIBUTING.md).
+
+## Credits
+
+The photos of the demo are in the public domain (CC0), from Wikimedia Commons:
+[cat](https://commons.wikimedia.org/wiki/File:209Askal_drinking_water_in_Bulacan_and_Sitting_cats_12.jpg)
+by Judgefloro,
+[cat on a desk](https://commons.wikimedia.org/wiki/File:Cat_sitting_on_a_desk_(42921038494).jpg)
+by freestocks.org, and mountain lakes by
+[Ales Krivec](https://commons.wikimedia.org/wiki/File:Clouds_mirrored_in_a_mountain_lake_(Unsplash).jpg),
+[Nitish Meena](https://commons.wikimedia.org/wiki/File:Kayak_on_a_mountain_lake_(Unsplash).jpg),
+[Dustin Groh](https://commons.wikimedia.org/wiki/File:Tower_viewer_on_a_mountain_lake_(Unsplash).jpg)
+and [Héctor J. Rivas](https://commons.wikimedia.org/wiki/File:Peaceful_mountain_lake_(Unsplash).jpg).
 
 ## License
 
