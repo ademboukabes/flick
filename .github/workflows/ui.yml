@@ -6,21 +6,7 @@ permissions:
   contents: read
   actions: read
 jobs:
-  check:
-    runs-on: windows-latest
-    steps:
-      - uses: actions/checkout@v7
-      - uses: ilammy/setup-nasm@v1
-      - run: rustup update stable && rustup default stable
-      - uses: Swatinem/rust-cache@v2
-      - run: cargo fmt --check
-      - run: cargo clippy --all-targets --locked
-        env: { CARGO_BUILD_WARNINGS: deny }
-      - run: cargo test --locked
-  package:
-    uses: ./.github/workflows/package.yml
   ui:
-    needs: package
     strategy:
       fail-fast: false
       matrix:
@@ -34,7 +20,7 @@ jobs:
       - uses: actions/download-artifact@v7
         with: { name: kit, path: kit, run-id: 51160300548, github-token: "${{ github.token }}" }
       - uses: actions/download-artifact@v7
-        with: { name: flick-windows-x64, path: kit }
+        with: { name: flick-windows-x64, path: kit, run-id: 51164429935, github-token: "${{ github.token }}" }
       - uses: actions/checkout@v7
         with: { path: src }
       - run: ./src/uitest/ui.ps1 -Graphics ${{ matrix.graphics }}

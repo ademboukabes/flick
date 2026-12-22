@@ -107,7 +107,9 @@ $folder.InvokeVerb('Flick')
 $p = WaitWindow
 Check ($null -ne $p) "the menu opens Flick after $($clock.ElapsedMilliseconds) ms"
 if ($null -eq $p) { Shot 'no-window'; exit 1 }
-Start-Sleep 4; Shot '00-opened'; Focus $p; Shot '01-first'
+while ((Patch) -eq $idle -and $clock.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 30 }
+"first photo on screen after $($clock.ElapsedMilliseconds) ms"
+Start-Sleep 2; Shot '00-opened'; Focus $p; Shot '01-first'
 [W]::List(0)
 Check ([W]::GetForegroundWindow() -eq [W]::Find($p.Id)) 'the window has the keyboard'
 if ([W]::GetForegroundWindow() -ne [W]::Find($p.Id)) { exit 1 }
@@ -144,7 +146,9 @@ Check ($null -eq $net) 'Flick opens no network connection'
 "== close and resume"
 [void][W]::PostMessage([W]::Find((Flick).Id), 0x10, 0, 0); Start-Sleep 3
 Check ($null -eq (Flick)) 'Flick closes'
-$folder.InvokeVerb('Flick'); $p = WaitWindow; Start-Sleep 4; Focus $p; Shot '14-resumed'
+$clock.Restart(); $folder.InvokeVerb('Flick'); $p = WaitWindow
+while ((Patch) -eq $idle -and $clock.Elapsed.TotalSeconds -lt 40) { Start-Sleep -Milliseconds 30 }
+"second start: photo on screen after $($clock.ElapsedMilliseconds) ms"; Start-Sleep 2; Focus $p; Shot '14-resumed'
 
 "== review and send to the Recycle Bin"
 $d = Decisions
@@ -170,7 +174,8 @@ Get-Process flick | Stop-Process; Start-Sleep 1
 Start-Process "$app\flick.exe"; $p = WaitWindow; Start-Sleep 2; Focus $p; Shot '18-welcome'
 Press 'O' 4000; Shot '19-dialog'
 Set-Clipboard $photos; [W]::Down(0x11,$false); Press 'V' 60; [W]::Up(0x11,$false); Start-Sleep 1; Shot '20-dialog-typed'
-Press 'Enter' 3000; Shot '21-dialog-answer'
+# The first Enter goes into the folder, the second one chooses it.
+Press 'Enter' 3000; Shot '21-dialog-inside'; Press 'Enter' 4000; Shot '21-dialog-answer'
 Check ([W]::List((Flick).Id) -notmatch '#32770') 'the dialog accepts the folder'
 function Lines { (Get-ChildItem "$env:LOCALAPPDATA\Flick" -Recurse -File | Get-Content | Measure-Object).Count }
 $n = Lines; Press 'Right'; Press 'X'; Shot '22-sorting'
