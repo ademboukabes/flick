@@ -6,6 +6,8 @@ This file lists what changes for users. It follows
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-22
+
 ### Added
 
 - Sorting of JPEG, PNG, WebP and HEIC photos with the keyboard, with unlimited undo.
