@@ -22,7 +22,7 @@ jobs:
         with: { name: flick-windows-x64, path: kit, run-id: 51164429935, github-token: "${{ github.token }}" }
       - uses: actions/checkout@v7
         with: { path: src }
-      - run: ./src/uitest/stress.ps1 -Graphics ${{ matrix.graphics }}
+      - run: ./src/uitest/long.ps1 -Graphics ${{ matrix.graphics }}
         shell: pwsh
       - if: always()
         uses: actions/upload-artifact@v7
