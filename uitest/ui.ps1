@@ -1,0 +1,165 @@
+﻿$ErrorActionPreference = 'Stop'
+$script:failed = 0
+New-Item -ItemType Directory -Force shots | Out-Null
+Add-Type -AssemblyName System.Drawing, System.Windows.Forms
+Add-Type @'
+using System; using System.Runtime.InteropServices;
+public struct RECT { public int L, T, R, B; }
+public static class W {
+ [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+ [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+ [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
+ [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+ [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
+ [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, UIntPtr e);
+ [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint c, uint t);
+ public static void Down(byte vk, bool ext) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), ext ? 1u : 0u, UIntPtr.Zero); }
+ public static void Up(byte vk, bool ext) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), (ext ? 1u : 0u) | 2u, UIntPtr.Zero); }
+ public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(80); mouse_event(2,0,0,0,UIntPtr.Zero); System.Threading.Thread.Sleep(40); mouse_event(4,0,0,0,UIntPtr.Zero); }
+}
+'@
+[void][W]::SetProcessDPIAware()
+$vk = @{ Space=0x20; Enter=0x0D; Esc=0x1B; Del=0x2E; Right=0x27; Left=0x25; Ctrl=0x11 }
+function Press($k, $wait = 1500) {
+  $c = if ($vk.ContainsKey($k)) { $vk[$k] } else { [int][char]$k }
+  $ext = $k -in 'Del','Right','Left'
+  [W]::Down($c, $ext); Start-Sleep -Milliseconds 40; [W]::Up($c, $ext); Start-Sleep -Milliseconds $wait
+}
+function CtrlZ { [W]::Down(0x11,$false); Press 'Z' 60; [W]::Up(0x11,$false); Start-Sleep 1 }
+function Shot($name) {
+  $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $i = [Drawing.Bitmap]::new($b.Width, $b.Height); $g = [Drawing.Graphics]::FromImage($i)
+  $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\shots\$name.png"); $g.Dispose(); $i.Dispose()
+}
+function Check($ok, $what) { if ($ok) { "ok: $what" } else { $script:failed++; "FAILED: $what" } }
+function Flick { Get-Process flick -ErrorAction SilentlyContinue | Select-Object -First 1 }
+function WaitWindow($seconds = 30) {
+  for ($i = 0; $i -lt $seconds * 20; $i++) { $p = Flick; if ($p -and $p.MainWindowHandle -ne 0) { return $p }; Start-Sleep -Milliseconds 50 }
+}
+function Focus($p) {
+  $r = [RECT]::new(); [void][W]::GetWindowRect($p.MainWindowHandle, [ref]$r)
+  [void][W]::SetForegroundWindow($p.MainWindowHandle)
+  [W]::Click([Math]::Max($r.L, 0) + 250, [Math]::Max($r.T, 0) + 14); Start-Sleep -Milliseconds 700
+}
+# A small patch in the middle of the window, as a string that changes with the photo.
+function Patch {
+  $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $i = [Drawing.Bitmap]::new(24, 24); $g = [Drawing.Graphics]::FromImage($i)
+  $g.CopyFromScreen($b.Width / 2 - 12, $b.Height / 2 - 12, 0, 0, $i.Size)
+  $s = foreach ($n in 0..23) { $i.GetPixel($n, $n).ToArgb() }; $g.Dispose(); $i.Dispose(); $s -join ','
+}
+function Decisions {
+  $d = @{}; Get-ChildItem "$env:LOCALAPPDATA\Flick" -Recurse -File -ErrorAction SilentlyContinue | ForEach-Object {
+    Get-Content $_ -Encoding utf8 | ForEach-Object { $f = $_ -split "`t"; if ($f.Count -ge 4) { $d[$f[-1]] = $f[0] } } }
+  $d
+}
+
+(Get-CimInstance Win32_OperatingSystem | ForEach-Object { "$($_.Caption) $($_.Version) $($_.OSArchitecture)" })
+Get-CimInstance Win32_VideoController | ForEach-Object { "Graphics: $($_.Name)" }
+try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "resolution unchanged: $_" }
+Start-Sleep 2
+(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+$photos = "$env:USERPROFILE\Pictures\Été 2026 à trier"
+New-Item -ItemType Directory -Force $photos | Out-Null
+Copy-Item kit\photos\* $photos
+$before = @{}; Get-ChildItem $photos | ForEach-Object { $before[$_.Name] = (Get-FileHash $_).Hash }
+"photos: $($before.Keys | Sort-Object)"
+
+"== install"
+$setup = Start-Process kit\Flick-Setup.exe '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/CURRENTUSER' -Wait -PassThru
+$app = "$env:LOCALAPPDATA\Programs\Flick"
+Check ($setup.ExitCode -eq 0 -and (Test-Path "$app\flick.exe")) 'Flick installs'
+
+"== start without a graphics card"
+Start-Process "$app\flick.exe" -ArgumentList "`"$photos`""
+Start-Sleep 8; Shot '00-no-graphics-card'
+$p = Flick
+Check ($null -ne $p -and $p.MainWindowHandle -ne 0) "Flick shows a window (title: $($p.MainWindowTitle))"
+Get-Process flick -ErrorAction SilentlyContinue | Stop-Process -Force
+Get-WinEvent -FilterHashtable @{LogName='Application'; Level=2; StartTime=(Get-Date).AddMinutes(-2)} -ErrorAction SilentlyContinue |
+  Where-Object Message -match flick | ForEach-Object { $_.Message }
+Start-Sleep 1
+Remove-Item "$env:LOCALAPPDATA\Flick" -Recurse -Force -ErrorAction SilentlyContinue
+
+"== start from the menu of the folder"
+Copy-Item kit\mesa\*.dll $app
+$idle = Patch
+$clock = [Diagnostics.Stopwatch]::StartNew()
+$folder = (New-Object -ComObject Shell.Application).Namespace((Split-Path $photos)).ParseName((Split-Path $photos -Leaf))
+$folder.InvokeVerb('Flick')
+$p = WaitWindow
+Check ($null -ne $p) "the menu opens Flick after $($clock.ElapsedMilliseconds) ms"
+if ($null -eq $p) { Shot 'no-window'; exit 1 }
+Start-Sleep 4; Focus $p; Shot '01-first'
+Check ([W]::GetForegroundWindow() -eq $p.MainWindowHandle) 'the window has the keyboard'
+
+"== change photo"
+$times = foreach ($n in 1..6) {
+  $old = Patch; $clock.Restart(); [W]::Down(0x27, $true); [W]::Up(0x27, $true)
+  while ((Patch) -eq $old -and $clock.ElapsedMilliseconds -lt 5000) { }
+  $clock.ElapsedMilliseconds; Start-Sleep 2
+}
+"key to new photo on screen, in ms (software graphics): $($times -join ' ')"
+Check (($times | Measure-Object -Maximum).Maximum -lt 5000) 'every arrow changes the photo'
+Shot '02-heic'
+Press 'Right'; Shot '03-webp'; Press 'Right'; Shot '04-png'
+foreach ($n in 1..8) { Press 'Left' 500 }
+
+"== decide"
+Press 'Space'; Shot '05-kept-one'
+Press 'C' 3500; Shot '06-compare'
+Press '2' 2500; Shot '07-after-choice'
+Press 'X'; Shot '08-rejected'
+CtrlZ; Shot '09-undone'
+Press 'X'
+Press 'I'; Shot '10-details'; Press 'I' 500
+Press 'Z'; Shot '11-zoom'; Press 'Z' 500
+Press 'F' 2500; Shot '12-full-screen'; Press 'Esc' 2500; Shot '13-back'
+$d = Decisions; "decisions: $(($d.GetEnumerator() | Sort-Object Name | ForEach-Object { "$($_.Name)=$($_.Value)" }) -join ', ')"
+Check ($d.Values -contains 'K' -and $d.Values -contains 'X') 'decisions are saved'
+Check ((Get-ChildItem $photos).Count -eq 9) 'no photo has moved yet'
+$net = Get-NetTCPConnection -OwningProcess (Flick).Id -ErrorAction SilentlyContinue
+Check ($null -eq $net) 'Flick opens no network connection'
+"peak memory: $([int]((Flick).PeakWorkingSet64 / 1MB)) MB (with software graphics)"
+
+"== close and resume"
+[void](Flick).CloseMainWindow(); Start-Sleep 3
+Check ($null -eq (Flick)) 'Flick closes'
+$folder.InvokeVerb('Flick'); $p = WaitWindow; Start-Sleep 4; Focus $p; Shot '14-resumed'
+
+"== review and send to the Recycle Bin"
+$d = Decisions
+Press 'Enter' 2500; Shot '15-review'
+Press 'Del' 1500; Shot '16-confirm'
+Check ((Get-ChildItem $photos).Count -eq 9) 'nothing moves before the confirmation'
+Press 'Enter' 5000; Shot '17-done'
+$rejected = $d.Keys | Where-Object { $d[$_] -eq 'X' }
+$left = Get-ChildItem $photos
+Check ($rejected -and -not ($left.Name | Where-Object { $_ -in $rejected })) "the $(@($rejected).Count) rejected photos left the folder"
+Check ($left.Count -eq 9 - @($rejected).Count) 'the other photos are still there'
+Check (-not ($left | Where-Object { (Get-FileHash $_).Hash -ne $before[$_.Name] })) 'the other photos are identical'
+$bin = (New-Object -ComObject Shell.Application).Namespace(10)
+$items = @($bin.Items() | Where-Object { $_.ExtendedProperty('System.Recycle.DeletedFrom') -eq $photos })
+"in the bin: $($items.Name -join ', ')"
+Check ($items.Count -eq @($rejected).Count) 'they are in the Recycle Bin'
+foreach ($i in $items) { $i.InvokeVerb('undelete') }; Start-Sleep 3
+$back = Get-ChildItem $photos
+Check ($back.Count -eq 9 -and -not ($back | Where-Object { (Get-FileHash $_).Hash -ne $before[$_.Name] })) 'they can be restored, identical'
+
+"== choose a folder in the dialog"
+Get-Process flick | Stop-Process; Start-Sleep 1
+Start-Process "$app\flick.exe"; $p = WaitWindow; Start-Sleep 2; Focus $p; Shot '18-welcome'
+Press 'O' 4000; Shot '19-dialog'
+[Windows.Forms.SendKeys]::SendWait($photos); Start-Sleep 1; Shot '20-dialog-typed'
+Press 'Enter' 3000; Shot '21-dialog-answer'
+Check ($null -ne (Flick)) 'Flick is still running'
+
+"== uninstall"
+Get-Process flick -ErrorAction SilentlyContinue | Stop-Process; Start-Sleep 1
+Remove-Item "$app\opengl32.dll","$app\libgallium_wgl.dll","$app\dxil.dll" -ErrorAction SilentlyContinue
+$u = Start-Process "$app\unins000.exe" '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru; Start-Sleep 5
+Check ($u.ExitCode -eq 0 -and -not (Test-Path $app)) 'Flick uninstalls'
+Check ((Get-ChildItem $photos).Count -eq 9) 'the photos stay'
+"failures: $script:failed"
+exit $script:failed

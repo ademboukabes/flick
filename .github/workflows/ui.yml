@@ -1,0 +1,45 @@
+name: Windows UI test
+on:
+  push:
+    branches: [windows-ui-test]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  prepare:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p kit/photos kit/mesa
+          gh run download "$(cat uitest/run-id)" -n flick-windows-x64 -D kit
+          (cd kit && sha256sum -c <(tr -d '\r' < SHA256SUMS.txt))
+          curl -sSfLo mesa.7z https://github.com/pal1000/mesa-dist-win/releases/download/26.3.2/mesa3d-26.3.2-release-msvc.7z
+          echo "c84f03ab5732298821e9d72c9d459f5301a1f1a98ce9a195f0e5fabfc8056d08  mesa.7z" | sha256sum -c
+          7z e mesa.7z -okit/mesa x64/opengl32.dll x64/libgallium_wgl.dll x64/dxil.dll > /dev/null
+          get() { curl -sSfL --retry 3 --retry-delay 10 -A flick-demo-photos/1.0 -o "kit/photos/$1" "https://commons.wikimedia.org/wiki/Special:FilePath/$2"; sleep 2; }
+          get IMG_1.jpg 'Clouds_mirrored_in_a_mountain_lake_(Unsplash).jpg'
+          n=2; for k in 11 12 15 16; do get IMG_$n.jpg "209Askal_drinking_water_in_Bulacan_and_Sitting_cats_$k.jpg"; n=$((n+1)); done
+          get IMG_6.jpg 'Kayak_on_a_mountain_lake_(Unsplash).jpg'
+          cp uitest/chat.heic "kit/photos/IMG_7 été.heic"; cp uitest/kayak.webp kit/photos/IMG_8.webp; cp uitest/lac.png kit/photos/IMG_9.png
+          cp uitest/ui.ps1 kit; ls -lR kit
+      - uses: actions/upload-artifact@v7
+        with: { name: kit, path: kit, retention-days: 2 }
+  ui:
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-latest, windows-11-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/download-artifact@v7
+        with: { name: kit, path: kit }
+      - run: ./kit/ui.ps1
+        shell: pwsh
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with: { name: "shots-${{ matrix.os }}", path: shots, retention-days: 5 }
