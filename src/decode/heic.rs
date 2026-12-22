@@ -4,7 +4,7 @@ use std::sync::{Mutex, PoisonError};
 
 use heic_rs::{DecodeOptions, PixelLayout};
 
-use super::{DecodeError, Layout, Raster};
+use super::{DecodeError, Pixels, Raster};
 
 /// Lets one photo at a time use every core.
 ///
@@ -23,8 +23,7 @@ pub(super) fn decode(encoded: &[u8]) -> Result<Raster, DecodeError> {
     };
     let size = [image.width as usize, image.height as usize];
     Ok(Raster {
-        pixels: image.data,
-        layout: Layout::Rgb,
+        pixels: Pixels::Rgb(image.data),
         size,
         full_size: size,
     })

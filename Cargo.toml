@@ -13,8 +13,10 @@ categories = ["multimedia::images"]
 publish = false
 
 [dependencies]
+bytemuck = "1.25"
 dirs = "7.0"
 eframe = { version = "0.38", default-features = false, features = ["default_fonts", "glow"] }
+egui = { version = "0.38", default-features = false, features = ["bytemuck"] }
 fast_image_resize = "6.2"
 heic-rs = "0.1"
 image = { version = "0.25", default-features = false, features = ["png"] }

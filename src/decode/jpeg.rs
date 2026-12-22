@@ -1,8 +1,9 @@
 //! JPEG decoding, reduced on the fly to save time and memory.
 
+use eframe::egui::Color32;
 use turbojpeg::{Decompressor, Image, PixelFormat, ScalingFactor};
 
-use super::{DecodeError, Layout, Raster, fit};
+use super::{DecodeError, Pixels, Raster, fit};
 
 const BYTES_PER_PIXEL: usize = 4;
 
@@ -29,21 +30,20 @@ pub(super) fn decode(encoded: &[u8], bounds: [usize; 2]) -> Result<Raster, Decod
     decompressor.set_scaling_factor(reduction)?;
     let reduced = header.scaled(reduction);
     let pitch = reduced.width * BYTES_PER_PIXEL;
-    let mut pixels = vec![0; pitch * reduced.height];
+    let mut pixels = vec![Color32::BLACK; reduced.width * reduced.height];
     decompressor.decompress(
         encoded,
         Image {
-            pixels: pixels.as_mut_slice(),
+            pixels: bytemuck::cast_slice_mut(&mut pixels),
             width: reduced.width,
             pitch,
             height: reduced.height,
-            // Four bytes per pixel are faster to resize than three.
-            format: PixelFormat::RGBX,
+            // The layout of `Color32`, always opaque here.
+            format: PixelFormat::RGBA,
         },
     )?;
     Ok(Raster {
-        pixels,
-        layout: Layout::Rgbx,
+        pixels: Pixels::Opaque(pixels),
         size: [reduced.width, reduced.height],
         full_size,
     })

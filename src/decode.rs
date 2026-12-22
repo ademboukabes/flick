@@ -65,23 +65,21 @@ enum Format {
     Heic,
 }
 
-/// Pixels as a decoder returns them, before the photo is turned upright.
+/// A photo as a decoder returns it, before it is turned upright.
 struct Raster {
-    pixels: Vec<u8>,
-    layout: Layout,
+    pixels: Pixels,
     size: [usize; 2],
     /// Size before the decoder reduced the photo.
     full_size: [usize; 2],
 }
 
-/// Meaning of the bytes of a [`Raster`].
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Layout {
-    Rgb,
-    /// The fourth byte is padding.
-    Rgbx,
+/// Pixels in one of the layouts decoders produce.
+enum Pixels {
+    Rgb(Vec<u8>),
     /// Alpha is not premultiplied.
-    Rgba,
+    Rgba(Vec<u8>),
+    /// Ready to display, without another copy that large photos would make heavy.
+    Opaque(Vec<Color32>),
 }
 
 /// Decodes a photo upright and reduced to fit in `bounds`, never enlarged.
@@ -106,7 +104,7 @@ pub fn decode_photo(encoded: &[u8], bounds: [usize; 2]) -> Result<DecodedPhoto, 
 
     let full_size = raster.full_size;
     let target = fit(full_size, bounds);
-    let pixels = raster.resize(target)?.into_colors();
+    let pixels = raster.resize(target)?;
     Ok(DecodedPhoto {
         image: ColorImage::new(
             orientation.apply_to_size(target),
@@ -143,42 +141,48 @@ impl Format {
 }
 
 impl Raster {
-    fn resize(self, target: [usize; 2]) -> Result<Self, DecodeError> {
+    /// Returns the pixels to display at the `target` size.
+    fn resize(mut self, target: [usize; 2]) -> Result<Vec<Color32>, DecodeError> {
         if self.size == target {
-            return Ok(self);
+            return Ok(self.pixels.into_colors());
         }
-        let [width, height] = self.size.map(to_u32);
-        let [target_width, target_height] = target.map(to_u32);
-        let pixel_type = self.layout.pixel_type();
-        let source = ResizeImage::from_vec_u8(width, height, self.pixels, pixel_type)?;
-        let mut resized = ResizeImage::new(target_width, target_height, pixel_type);
+        let mut resized = self.pixels.blank(target[0] * target[1]);
+        let source = self.pixels.as_image(self.size)?;
         let options = ResizeOptions::new()
             .resize_alg(ResizeAlg::Convolution(FilterType::Bilinear))
-            .use_alpha(self.layout == Layout::Rgba);
-        Resizer::new().resize(&source, &mut resized, &options)?;
-        Ok(Self {
-            pixels: resized.into_vec(),
-            size: target,
-            ..self
-        })
-    }
-
-    fn into_colors(self) -> Vec<Color32> {
-        match self.layout {
-            Layout::Rgb => colors(&self.pixels, |[r, g, b]| Color32::from_rgb(r, g, b)),
-            Layout::Rgbx => colors(&self.pixels, |[r, g, b, _]| Color32::from_rgb(r, g, b)),
-            Layout::Rgba => colors(&self.pixels, |[r, g, b, a]| {
-                Color32::from_rgba_unmultiplied(r, g, b, a)
-            }),
-        }
+            .use_alpha(matches!(resized, Pixels::Rgba(_)));
+        Resizer::new().resize(&source, &mut resized.as_image(target)?, &options)?;
+        Ok(resized.into_colors())
     }
 }
 
-impl Layout {
-    fn pixel_type(self) -> PixelType {
+impl Pixels {
+    /// Returns black pixels in the same layout.
+    fn blank(&self, count: usize) -> Self {
         match self {
-            Self::Rgb => PixelType::U8x3,
-            Self::Rgbx | Self::Rgba => PixelType::U8x4,
+            Self::Rgb(_) => Self::Rgb(vec![0; 3 * count]),
+            Self::Rgba(_) => Self::Rgba(vec![0; 4 * count]),
+            Self::Opaque(_) => Self::Opaque(vec![Color32::BLACK; count]),
+        }
+    }
+
+    fn as_image(&mut self, size: [usize; 2]) -> Result<ResizeImage<'_>, ImageBufferError> {
+        let [width, height] = size.map(to_u32);
+        let (bytes, pixel_type) = match self {
+            Self::Rgb(bytes) => (bytes.as_mut_slice(), PixelType::U8x3),
+            Self::Rgba(bytes) => (bytes.as_mut_slice(), PixelType::U8x4),
+            Self::Opaque(colors) => (bytemuck::cast_slice_mut(colors), PixelType::U8x4),
+        };
+        ResizeImage::from_slice_u8(width, height, bytes, pixel_type)
+    }
+
+    fn into_colors(self) -> Vec<Color32> {
+        match self {
+            Self::Rgb(bytes) => colors(&bytes, |[r, g, b]| Color32::from_rgb(r, g, b)),
+            Self::Rgba(bytes) => colors(&bytes, |[r, g, b, a]| {
+                Color32::from_rgba_unmultiplied(r, g, b, a)
+            }),
+            Self::Opaque(colors) => colors,
         }
     }
 }
