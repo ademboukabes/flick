@@ -25,6 +25,8 @@ use crate::triage::{Decision, Verdict};
 const WHEEL_SPEED: f32 = 0.004;
 /// Part of the screen crossed by one press of Shift and an arrow.
 pub(super) const KEYBOARD_STEP: f32 = 0.15;
+/// Photos decoded ahead of a comparison.
+const NEXT_PHOTOS: usize = 2;
 /// Space for the review button, then for the comparison one.
 const REVIEW_WIDTH: f32 = 140.0;
 const COMPARE_WIDTH: f32 = 130.0;
@@ -226,7 +228,11 @@ impl Sorting {
     /// Lists the photos to have in memory, most urgent first.
     fn wanted(&self) -> Vec<usize> {
         if let Some(comparison) = &self.comparison {
-            return comparison.members().to_vec();
+            let members = comparison.members();
+            // Have the next photos ready for when the user has chosen.
+            let after = members.last().map_or(0, |last| last + 1);
+            let next = (after..self.session.paths().len()).take(NEXT_PHOTOS);
+            return members.iter().copied().chain(next).collect();
         }
         let mut wanted = self.nearby();
         if self.search.is_some() {
