@@ -85,6 +85,9 @@ try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "resolutio
 Start-Sleep 2
 # The welcome screen of a new Windows account covers everything on Windows 11.
 Get-Process wsl, CloudExperienceHost*, UserOOBEBroker, SystemPropertiesComputerName, StartMenuExperienceHost, SearchHost, WWAHost, WebExperienceHost* -ErrorAction SilentlyContinue | ForEach-Object { "closing $($_.Name)"; $_ | Stop-Process -Force }
+# Windows 11 opens a WSL window at any moment, which takes the keyboard.
+Start-Process pwsh -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', 'while ($true) { Get-Process wsl -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep -Milliseconds 200 }'
+Start-Sleep 15; Press 'Esc' 500
 Start-Sleep 1; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
 "windows before Flick:"; [W]::List(0); Shot '000-desktop'
 $photos = "$env:USERPROFILE\Pictures\Été 2026 à trier"
@@ -129,7 +132,7 @@ foreach ($n in 1..8) { Press 'Left' 500 }
 
 "== decide"
 Press 'Space'; Shot '05-kept-one'
-Press 'C' 3500; Shot '06-compare'
+Press 'C' 3500; Shot '06-compare'; "in front: $([W]::GetForegroundWindow() -eq [W]::Find((Flick).Id))"
 Press '2' 2500; Shot '07-after-choice'
 Press 'X'; Shot '08-rejected'
 CtrlZ; Shot '09-undone'
