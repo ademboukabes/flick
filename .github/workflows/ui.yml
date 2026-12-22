@@ -10,10 +10,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [windows-11-arm]
-        graphics: [none, opengl]
+        include:
+          - { os: windows-latest, graphics: opengl }
+          - { os: windows-11-arm, graphics: none }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 12
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v7
         with: { name: kit, path: kit, run-id: 51160300548, github-token: "${{ github.token }}" }
@@ -21,7 +22,7 @@ jobs:
         with: { name: flick-windows-x64, path: kit, run-id: 51164429935, github-token: "${{ github.token }}" }
       - uses: actions/checkout@v7
         with: { path: src }
-      - run: ./src/uitest/ui.ps1 -Graphics ${{ matrix.graphics }}
+      - run: ./src/uitest/stress.ps1 -Graphics ${{ matrix.graphics }}
         shell: pwsh
       - if: always()
         uses: actions/upload-artifact@v7
