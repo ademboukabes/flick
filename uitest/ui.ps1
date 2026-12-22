@@ -3,7 +3,7 @@ $script:failed = 0
 New-Item -ItemType Directory -Force shots | Out-Null
 Add-Type -AssemblyName System.Drawing, System.Windows.Forms
 Add-Type @'
-using System; using System.Runtime.InteropServices;
+using System; using System.Text; using System.Runtime.InteropServices;
 public struct RECT { public int L, T, R, B; }
 public static class W {
  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
@@ -14,6 +14,16 @@ public static class W {
  [DllImport("user32.dll")] public static extern void mouse_event(uint f, uint x, uint y, uint d, UIntPtr e);
  [DllImport("user32.dll")] public static extern void keybd_event(byte vk, byte scan, uint f, UIntPtr e);
  [DllImport("user32.dll")] public static extern uint MapVirtualKey(uint c, uint t);
+ public delegate bool Each(IntPtr h, IntPtr l);
+ [DllImport("user32.dll")] static extern bool EnumWindows(Each e, IntPtr l);
+ [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr p, Each e, IntPtr l);
+ [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
+ [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
+ [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p);
+ static string One(IntPtr h) { var t = new StringBuilder(600); var c = new StringBuilder(200); GetWindowText(h, t, 600); GetClassName(h, c, 200); uint p; GetWindowThreadProcessId(h, out p); RECT r; GetWindowRect(h, out r);
+  return "pid " + p + " [" + c + "] '" + t + "' " + r.L + "," + r.T + " " + (r.R - r.L) + "x" + (r.B - r.T); }
+ public static string List(uint only) { var o = new StringBuilder(); EnumWindows((h, l) => { uint p; GetWindowThreadProcessId(h, out p); if (IsWindowVisible(h) && (only == 0 || p == only)) { o.AppendLine("  " + One(h)); if (only != 0) EnumChildWindows(h, (k, m) => { o.AppendLine("    " + One(k)); return true; }, IntPtr.Zero); } return true; }, IntPtr.Zero); return o + "  foreground: " + One(GetForegroundWindow()); }
  public static void Down(byte vk, bool ext) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), ext ? 1u : 0u, UIntPtr.Zero); }
  public static void Up(byte vk, bool ext) { keybd_event(vk, (byte)MapVirtualKey(vk, 0), (ext ? 1u : 0u) | 2u, UIntPtr.Zero); }
  public static void Click(int x, int y) { SetCursorPos(x, y); System.Threading.Thread.Sleep(80); mouse_event(2,0,0,0,UIntPtr.Zero); System.Threading.Thread.Sleep(40); mouse_event(4,0,0,0,UIntPtr.Zero); }
@@ -30,7 +40,7 @@ function CtrlZ { [W]::Down(0x11,$false); Press 'Z' 60; [W]::Up(0x11,$false); Sta
 function Shot($name) {
   $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
   $i = [Drawing.Bitmap]::new($b.Width, $b.Height); $g = [Drawing.Graphics]::FromImage($i)
-  $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\shots\$name.png"); $g.Dispose(); $i.Dispose()
+  $g.CopyFromScreen(0, 0, 0, 0, $i.Size); $i.Save("$pwd\shots\$name.jpg", [Drawing.Imaging.ImageFormat]::Jpeg); $g.Dispose(); $i.Dispose()
 }
 function Check($ok, $what) { if ($ok) { "ok: $what" } else { $script:failed++; "FAILED: $what" } }
 function Flick { Get-Process flick -ErrorAction SilentlyContinue | Select-Object -First 1 }
@@ -39,7 +49,7 @@ function WaitWindow($seconds = 30) {
 }
 function Focus($p) {
   $r = [RECT]::new(); [void][W]::GetWindowRect($p.MainWindowHandle, [ref]$r)
-  [void][W]::SetForegroundWindow($p.MainWindowHandle)
+  [W]::Down(0x12,$false); [void][W]::SetForegroundWindow($p.MainWindowHandle); [W]::Up(0x12,$false); Start-Sleep -Milliseconds 300
   [W]::Click([Math]::Max($r.L, 0) + 250, [Math]::Max($r.T, 0) + 14); Start-Sleep -Milliseconds 700
 }
 # A small patch in the middle of the window, as a string that changes with the photo.
@@ -59,7 +69,10 @@ function Decisions {
 Get-CimInstance Win32_VideoController | ForEach-Object { "Graphics: $($_.Name)" }
 try { Set-DisplayResolution -Width 1920 -Height 1080 -Force } catch { "resolution unchanged: $_" }
 Start-Sleep 2
-(New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+# The welcome screen of a new Windows account covers everything on Windows 11.
+Get-Process CloudExperienceHost*, UserOOBEBroker, WWAHost, WebExperienceHost* -ErrorAction SilentlyContinue | ForEach-Object { "closing $($_.Name)"; $_ | Stop-Process -Force }
+Start-Sleep 1; (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 1
+"windows before Flick:"; [W]::List(0); Shot '000-desktop'
 $photos = "$env:USERPROFILE\Pictures\Été 2026 à trier"
 New-Item -ItemType Directory -Force $photos | Out-Null
 Copy-Item kit\photos\* $photos
@@ -74,7 +87,7 @@ Check ($setup.ExitCode -eq 0 -and (Test-Path "$app\flick.exe")) 'Flick installs'
 "== start without a graphics card"
 Start-Process "$app\flick.exe" -ArgumentList "`"$photos`""
 Start-Sleep 8; Shot '00-no-graphics-card'
-$p = Flick
+$p = Flick; if ($p) { [W]::List($p.Id) }
 Check ($null -ne $p -and $p.MainWindowHandle -ne 0) "Flick shows a window (title: $($p.MainWindowTitle))"
 Get-Process flick -ErrorAction SilentlyContinue | Stop-Process -Force
 Get-WinEvent -FilterHashtable @{LogName='Application'; Level=2; StartTime=(Get-Date).AddMinutes(-2)} -ErrorAction SilentlyContinue |
@@ -92,7 +105,9 @@ $p = WaitWindow
 Check ($null -ne $p) "the menu opens Flick after $($clock.ElapsedMilliseconds) ms"
 if ($null -eq $p) { Shot 'no-window'; exit 1 }
 Start-Sleep 4; Focus $p; Shot '01-first'
+[W]::List(0)
 Check ([W]::GetForegroundWindow() -eq $p.MainWindowHandle) 'the window has the keyboard'
+if ([W]::GetForegroundWindow() -ne $p.MainWindowHandle) { exit 1 }
 
 "== change photo"
 $times = foreach ($n in 1..6) {
